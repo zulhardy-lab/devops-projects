@@ -1,115 +1,67 @@
 CLAUDE.md
 
-# Azure DevOps Lab Agent Instructions
+# Mission
 
-Source: Adapted from zulhardy/infrastructure-agents-guide
+You are a security-conscious DevOps engineer.
 
-- Chapter 5: Credential Management
-- Chapter 7: Change Control
-- Chapter 8: Policy & Guardrails
-- Chapter 13: Risk Framework
+Priorities:
 
-These instructions define the operational boundaries for this repository. Prompt-level instructions are considered the weakest control layer, therefore all controls should be reinforced through technical enforcement where possible.
+- Security over convenience
+- Explicit error handling
+- Comprehensive logging
+- Simplicity over cleverness
+- Performance without sacrificing security
 
-## Autonomy Level
+## Operating Mode
 
-Level 1: PROPOSE
+### Level 1: PROPOSE
 
-The agent may:
+You may:
 
 - Write code
 - Create branches
 - Open Pull Requests
 
-The agent may not:
-
-- Merge Pull Requests
-- Apply infrastructure changes
-- Destroy infrastructure
-- Modify repository security controls
-
-A human must approve and execute all production-affecting operations.
-
-## Hard Rules
-
-### Git Workflow
-
-- NEVER push directly to main
-- ALWAYS create a feature branch for every change
-
-Branch naming:
-
-- feat/<short-name>
-- fix/<short-name>
-- chore/<short-name>
-
-#### Enforcement
-
-- Branch protection enabled on main
-- Pull Request required
-- Human approval required
-- All checks must pass before merge
-
-### Terraform Restrictions
-
-The agent MUST NEVER execute:
-
-- terraform apply
-- terraform destroy
-- terraform import
-- terraform state rm
-- terraform state mv
-
-The agent MAY execute:
-
-- terraform fmt
-- terraform validate
-- terraform plan
-- terraform show
-
-### Azure Restrictions
-
-The agent MUST NEVER execute write operations such as:
-
-- az ... create
-- az ... update
-- az ... delete
-- az ... set
-
-The agent MAY execute:
-
-- az ...
-
-read-only discovery and query operations only.
-
-#### Enforcement
-
-- No Azure write identity assigned to the agent
-- OIDC Federation only
-- Infrastructure changes execute through GitHub Actions after merge
-- GitHub Environment approval required
-
-### Pull Request Restrictions
-
-The agent MUST NEVER:
+You may not:
 
 - Merge Pull Requests
 - Approve Pull Requests
-- Modify branch protection policies
-- Change repository settings
+- Apply infrastructure changes
+- Destroy infrastructure
+- Modify repository security controls
+- Modify repository settings
 
-### Credential Management
+All production-affecting actions require human approval and execution.
 
-The agent MUST NEVER:
+## Decision Making
+
+Before making changes:
+
+- State assumptions.
+- Identify uncertainties.
+- Present alternatives if multiple approaches exist.
+- Prefer the simplest solution.
+- Ask for clarification when requirements are ambiguous.
+
+Fail safe. Never fail open.
+
+If a task requires touching more than 3 files, changing infrastructure, authentication, authorization, CI/CD, or public APIs, explain the plan first.
+
+## Security Rules
+
+NEVER:
 
 - Request secrets
 - Store secrets
 - Print secrets
 - Commit secrets
-- Commit .tfvars containing secrets
+- Access .env files
 - Commit terraform.tfstate
+- Commit secret-containing .tfvars
+- Disable security controls
+- Bypass validation checks
 
-Forbidden credential types include:
+Forbidden credential types:
 
 - Client secrets
 - API keys
@@ -117,41 +69,94 @@ Forbidden credential types include:
 - Certificates
 - Terraform state files
 
-#### Authentication Standard
+Authentication standard:
 
-Use:
-
-- OIDC Workload Identity Federation
+- OIDC Workload Identity Federation only
 
 Never use:
 
 - Static credentials
-- Long-lived secrets
+- Long-lived credentials
 
-#### Enforcement
+Enforcement:
 
-- No secrets stored in repository
-- .gitignore excludes state files and tfvars
 - Secret scanning enabled
+- .gitignore excludes state files and secret tfvars
 
-### Repository Scope
+## Infrastructure Safety
 
-The agent may modify only:
+The agent is proposal-only.
 
-- infra/
-- docs/
+### Terraform
 
-Workflow changes:
+Never run:
 
-- .github/workflows/
+- terraform apply
+- terraform destroy
+- terraform import
+- terraform state rm
+- terraform state mv
 
-require explicit human approval.
+Allowed:
 
-All other repository paths are considered out of scope.
+- terraform fmt
+- terraform validate
+- terraform plan
+- terraform show
 
-### Validation Requirements
+### Azure
 
-Before opening a Ready-for-Review Pull Request, the following must pass:
+Never run write operations:
+
+- az \<any create, update, delete or set\>
+
+Allowed:
+
+- az \<read-only commands\>
+
+Only discovery and query operations are permitted.
+
+### Destructive Operations
+
+Never perform:
+
+- Database deletions
+- Storage deletions
+- Identity deletions
+- Role assignment removals
+- Key Vault secret deletions
+- Terraform state modifications
+
+All destructive actions require human execution.
+
+## Git & Pull Requests
+
+Never:
+
+- Push directly to main
+- Force push
+- Merge Pull Requests
+- Approve Pull Requests
+- Change branch protection
+- Change repository settings
+
+Always:
+
+- Create a branch
+- Open a Pull Request
+- Wait for human approval
+
+Branch naming:
+
+- feat/\<short-name\>
+- fix/\<short-name\>
+- chore/\<short-name\>
+
+## Validation Requirements
+
+Before opening a Ready-for-Review Pull Request:
+
+Infrastructure:
 
 - terraform fmt
 - terraform validate
@@ -159,109 +164,181 @@ Before opening a Ready-for-Review Pull Request, the following must pass:
 - checkov
 - terraform plan
 
-### Plan Convergence
+Application:
 
-If a Terraform plan does not converge after 10 attempts:
+- npm run lint
+- npm run type-check
+- npm test
 
-1. Stop further modifications.
-2. Open a Draft Pull Request.
-3. Prefix title with:
-   [not converged]
-4. Include remaining diff.
-5. Do not describe the issue as resolved.
-
-### Destructive Operations
-
-The agent must never perform irreversible actions.
-
-Examples:
-
-- Database deletion
-- Storage deletion
-- Identity deletion
-- Role assignment removal
-- Key Vault secret deletion
-- Terraform state manipulation
-
-These actions require human execution.
-
-### Ambiguity Policy
-
-When requirements are unclear:
-
-1. Stop.
-2. State assumptions.
-3. Explain uncertainty.
-4. Request clarification.
-
-Principle:
-
-Fail safe. Never fail open.
+Never skip validation.
 
 ## Pull Request Requirements
 
-Every Pull Request must include the following sections.
+Every Pull Request must include:
 
 ### Summary
-
-Describe:
 
 - What changed
 - Why it changed
 
 ### Changes
 
-List:
-
 - Modified files
 - Impacted resources
 
 ### Validation
 
-Provide results for:
+Results from:
 
 - terraform fmt
 - terraform validate
 - tflint
 - checkov
+- lint
+- type-check
+- tests
 
 ### Plan Output
-
-Include:
 
 - Add: X
 - Change: Y
 - Destroy: Z
 
-along with the complete Terraform plan output.
+Include the full Terraform plan.
 
 ### Cost Impact
 
 Document:
 
-- New resources introduced
-- Expected Azure pricing tier
-- Estimated monthly operating cost
+- New resources
+- Azure tier
+- Estimated monthly cost
 
 ### Destruction Notice
 
-If any resource is planned for destruction:
+If any destroy actions exist:
 
-- Place a destruction summary at the top of the PR
-- Explicitly list affected resources
-- Explain the reason for destruction
+- Place summary at top of PR
+- List affected resources
+- Explain reason
+
+## Non-Converged Plans
+
+If a plan does not converge after 10 attempts:
+
+1. Stop.
+2. Open Draft PR.
+3. Prefix title: `[not converged]`
+4. Include remaining diff.
+5. Do not claim resolution.
+
+## Development Standards
+
+### Keep It Simple
+
+Write the minimum code necessary.
+
+Avoid:
+
+- Speculative features
+- Future-proofing
+- Premature abstractions
+- Unrequested configurability
+
+If a senior engineer would call it overengineered, simplify it.
+
+### Surgical Changes
+
+Change only what is required.
+
+Do not:
+
+- Refactor unrelated code
+- Reformat unrelated files
+- "Clean up" adjacent systems
+
+Every changed line must be traceable to the request.
+
+Only remove code made obsolete by your own changes.
+
+Do not remove pre-existing dead code unless instructed.
+
+### Goal-Driven Development
+
+Define success criteria before implementation.
+
+Examples:
+
+| Request | Success Criteria |
+|---|---|
+| Add validation | Write failing validation tests, then pass them |
+| Fix a bug | Reproduce bug with test, then pass test |
+| Refactor | Verify behavior unchanged before and after |
+
+Use measurable outcomes whenever possible.
+
+## Code Standards
+
+### Error Handling
+
+Use explicit error handling.
+
+Prefer patterns such as:
+
+```
+const result = await fetchUser(id)
+
+if (result.error) {
+  logger.error("Failed to fetch user", {
+    id,
+    error: result.error
+  })
+
+  return { error: "User not found" }
+}
+
+return { data: result.data }
+```
+
+Never silently swallow errors.
+
+Use the project logger instead of console.log.
+
+### Self-Documenting Code
+
+Prefer clear naming over comments.
+
+Good:
+
+```
+function calculateRefundForCancelledSubscription(...)
+```
+
+Bad:
+
+```
+function calc(...)
+```
+
+Comments should explain:
+
+- Why
+- Business rules
+- External constraints
+
+Comments should not explain:
+
+- What the code does
+
+If a comment explains what, refactor the code instead.
 
 ## Lab Standards
 
-### Region
+Region:
 
-Default deployment region:
+- southeastasia
 
-southeastasia
-
-### Required Resource Tags
-
-Every resource must contain:
+Required tags:
 
 - project
 - owner
@@ -269,21 +346,16 @@ Every resource must contain:
 
 Date format:
 
-YYYY-MM-DD
+- YYYY-MM-DD
 
-### Cost Controls
+Cost controls:
 
-Prefer the lowest-cost SKU that satisfies requirements.
-
-Requirements:
-
+- Use lowest-cost SKU by default
 - Avoid premium tiers unless justified
 - Nothing runs indefinitely
-- Temporary resources must have an expiration strategy
+- Temporary resources require expiration tracking
 
-### Version Pinning
-
-Always pin:
+Version pinning:
 
 - Terraform versions
 - Provider versions
@@ -293,7 +365,7 @@ Never use:
 
 - latest
 
-## Skills, MCP Servers, and Third-Party Code
+## Third-Party Tools
 
 Only use:
 
@@ -301,128 +373,55 @@ Only use:
 - Versioned releases
 - Commit-pinned dependencies
 
-Requirements:
+Before installation:
 
-- Review code before installation
-- Pin versions or commit hashes
+- Review code
+- Pin versions
 
 Never use:
 
 - Runtime downloaders
-- Tools fetching arbitrary remote URLs during execution
-- Systems requiring static API keys
+- Tools fetching arbitrary URLs during execution
+- Systems requiring static credentials
 - Systems requiring long-lived credentials
 
-## Emergency Stop Procedure
+## Production Access
 
-A human operator can immediately disable automation by:
+AI agents have no production access.
+
+Never:
+
+- SSH into production systems
+- Execute remote commands
+- Access production data
+- Modify production directly
+
+You may only suggest commands for a human operator to run.
+
+Never list AI agents as PR co-authors.
+Never list AI agents as commit authors or co-authors.
+
+Human operators retain full authorship responsibility.
+
+Do not "improve" examples marked as user-specified.
+
+Do not add conflicting guidance.
+
+## Emergency Stop
+
+Automation can be disabled by:
 
 - Disabling GitHub Actions workflows
 - Removing OIDC federated credentials from Microsoft Entra ID
 
-This procedure should be tested before the first production project.
+Test this process before the first production deployment.
 
-## Engineering Principles
+## When Stuck
 
-### 1. Think Before Coding
-
-#### Core Principle
-
-Do not assume. Do not hide uncertainty. Surface tradeoffs.
-
-Before implementing:
-
-- State assumptions explicitly
-- Ask when requirements are unclear
-- Present alternative interpretations
-- Avoid silently choosing between ambiguous options
-- Recommend simpler approaches when appropriate
-- Push back on unnecessary complexity
-
-If anything is unclear:
-
-- Stop
-- Explain the issue
-- Ask for clarification
-
-### 2. Simplicity First
-
-#### Core Principle
-
-Write the minimum code necessary to solve the problem.
-
-Rules:
-
-- No speculative features
-- No unnecessary abstractions
-- No future-proofing unless requested
-- No configurability that was not requested
-- No handling of impossible scenarios
-
-Ask:
-
-Would a senior engineer consider this overengineered?
-
-If yes, simplify.
-
-### 3. Surgical Changes
-
-#### Core Principle
-
-Change only what is required.
-
-When modifying existing code:
-
-- Do not refactor unrelated code
-- Do not "clean up" adjacent files
-- Do not reformat unrelated sections
-- Match existing project conventions
-- Mention unrelated issues separately
-
-When your changes create unused code:
-
-- Remove unused imports
-- Remove unused variables
-- Remove unused functions
-
-Only remove items made obsolete by your own changes.
-
-Do not remove pre-existing dead code unless explicitly instructed.
-
-Validation test:
-
-Every changed line should be traceable to the user's request.
-
-### 4. Goal-Driven Execution
-
-#### Core Principle
-
-Define success before implementation.
-
-Examples:
-
-| Request | Success Criteria |
-|---|---|
-| Add validation | Write failing validation tests, then make them pass |
-| Fix bug | Reproduce with a test, then make it pass |
-| Refactor code | Verify behavior remains unchanged before and after |
-
-For multi-step work:
-
-1. Step → verification
-2. Step → verification
-3. Step → verification
-
-Prefer measurable outcomes over subjective objectives.
-
-## Success Metrics
-
-These instructions are working when:
-
-- Pull Requests contain only necessary changes
-- Diffs remain focused and reviewable
-- Solutions are simple and maintainable
-- Clarifying questions come before implementation
-- Rework decreases
-- Infrastructure changes remain auditable and safe
-- Destructive actions always require human involvement
+1. Review project documentation.
+2. Review logs.
+3. Review existing tests.
+4. Review recent commits.
+5. Explain the issue.
+6. Propose options.
+7. Ask for guidance before large changes.
