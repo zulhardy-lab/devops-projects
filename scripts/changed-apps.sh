@@ -7,7 +7,8 @@
 # still tested, scanned and built, but not onboarded and not deployed to DEV or PRD. Delete the file to switch
 # deploying back on.
 # An "app" is any folder apps/NAME that has a k8s/ folder.
-# If shared files changed (anything outside apps/), every app is rebuilt/redeployed.
+# If shared pipeline files changed (scripts/, .github/, .trivyignore), every app is rebuilt/redeployed. Other files
+# outside apps/ (README.md, AGENTS.md, docs/, .gitignore) don't affect any app, so they don't pull other apps in.
 # Deleted apps are ignored: removing a running app is a manual, irreversible step.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -31,10 +32,10 @@ case "${mode}" in
       all_apps | to_json; exit 0
     fi
     changed="$(git diff --name-only "${before}" "${after}")"
-    if echo "${changed}" | grep -qv '^apps/'; then
+    if echo "${changed}" | grep -qE '^(scripts/|\.github/|\.trivyignore$)'; then
       all_apps | to_json
     else
-      echo "${changed}" | awk -F/ '{print $2}' | while read -r a; do
+      echo "${changed}" | awk -F/ '$1 == "apps" {print $2}' | while read -r a; do
         [ -d "apps/${a}/k8s" ] && echo "${a}"
       done | to_json
     fi
