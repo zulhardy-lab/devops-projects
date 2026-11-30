@@ -1,14 +1,17 @@
 #!/usr/bin/env bash
 # App pipeline steps that run on the homelab's self-hosted runner (ops01), from .github/workflows/apps.yml.
-# GitHub Actions only. DEPLOY ONLY: this repo can't onboard apps. Onboarding (namespaces <app>-dev / <app>-prd,
-# deployer accounts, OpenBao roles) is owned by the homelab repo: its allowed-apps list `homelab_apps`
-# (ansible/inventory/group_vars/all.yml), applied by its own pipeline after the platform approval.
+# GitHub Actions only. This repo onboards its own apps: for each app it runs the homelab repo's
+# scripts/onboard-app.sh (checked out to .homelab/ by apps.yml) as the Kubernetes account app-onboarder, which the
+# homelab limits (RBAC + ValidatingAdmissionPolicy homelab-app-onboarder) to the app's namespaces <app>-dev /
+# <app>-prd, their deployer / app-reader accounts and fixed RoleBindings. The homelab decides what an app gets.
 #
-#   ci-apps.sh onboarded '["app1","app2"]' OUTFILE -> writes the JSON list of those apps that ARE onboarded to
-#                                                   OUTFILE; prints a warning for each one that isn't
-#                                                   (OpenBao role projects-check: read-only)
-#   ci-apps.sh deploy APP dev|prd                  -> deploy with that environment's 10-minute deployer token,
-#                                                   then smoke-test through the Ingress
+#   ci-apps.sh onboarded '["app1","app2"]' OUTFILE -> onboards each app (DEV and PRD) and writes the JSON list of
+#                                                   those that were onboarded to OUTFILE; prints a warning for
+#                                                   each one that wasn't (OpenBao role projects-onboard:
+#                                                   10-minute app-onboarder token)
+#   ci-apps.sh deploy APP dev|prd                  -> deploy with that environment's 10-minute deployer token
+#                                                   (OpenBao role dev-deployer / prd-deployer), then smoke-test
+#                                                   through the Ingress
 set -euo pipefail
 cd "$(dirname "$0")/.."
 # shellcheck source=scripts/lib/ci-openbao-login.sh
@@ -26,14 +29,25 @@ trap cleanup EXIT
 case "${1:-}" in
   onboarded)
     apps_json="${2:?missing apps JSON}"; out="${3:?missing OUTFILE}"
-    openbao_login projects-check >/dev/null
+    onboard=.homelab/scripts/onboard-app.sh
+    [ -f "${onboard}" ] || { echo "Missing ${onboard} (the homelab checkout in apps.yml)" >&2; exit 1; }
+    echo "== OpenBao login (projects-onboard)"; openbao_login projects-onboard
+    openbao_k8s_token app-onboarder openbao "${work}/onboarder.jwt"
+    write_kubeconfig "${work}/onboarder.kubeconfig" "${work}/onboarder.jwt" default
+    export KUBECONFIG="${work}/onboarder.kubeconfig"
+    # Fail closed: app-onboarder must NOT be able to create a namespace outside the app pattern. If it can, the
+    # homelab's admission policy isn't enforcing, so don't use this account at all.
+    if kubectl create namespace kube-guard-dev --dry-run=server -o name >/dev/null 2>&1; then
+      echo "Admission guard homelab-app-onboarder is not enforcing. Refusing to onboard." >&2
+      exit 1
+    fi
     ready=()
     while read -r app; do
       [ -n "${app}" ] || continue
-      if bao read "kubernetes/roles/dev-${app}" >/dev/null 2>&1 && bao read "kubernetes/roles/prd-${app}" >/dev/null 2>&1; then
+      if bash "${onboard}" "${app}" </dev/null; then
         ready+=("${app}")
       else
-        echo "::warning title=${app} not onboarded::${app} is not onboarded on the homelab, so it is not deployed. Add it to homelab_apps in the homelab repo (ansible/inventory/group_vars/all.yml) in a pull request; after the platform approval it can deploy."
+        echo "::warning title=${app} not onboarded::${app} could not be onboarded (see the log above), so it is not deployed."
       fi
     done < <(python3 -I -c 'import json,sys; print("\n".join(json.loads(sys.argv[1])))' "${apps_json}")
     python3 -I -c 'import json,sys; print(json.dumps(sys.argv[1:]))' "${ready[@]}" > "${out}"
@@ -48,7 +62,7 @@ case "${1:-}" in
     fi
     if [ "${env}" = "prd" ]; then echo "== Approval gate"; require_protected_environment prd; fi
     echo "== OpenBao login (projects-${env})"; openbao_login "projects-${env}"
-    openbao_k8s_token "${env}-${app}" "${app}-${env}" "${work}/deployer.jwt"
+    openbao_k8s_token "${env}-deployer" "${app}-${env}" "${work}/deployer.jwt"
     write_kubeconfig "${work}/deployer.kubeconfig" "${work}/deployer.jwt" "${app}-${env}"
     KUBECONFIG="${work}/deployer.kubeconfig" scripts/deploy.sh "${app}" "${env}"
 

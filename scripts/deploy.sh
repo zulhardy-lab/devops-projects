@@ -26,8 +26,8 @@ if [ -z "${image}" ] && [ -f "apps/${app}/app/Dockerfile" ]; then
 fi
 host="${APP_INGRESS_HOST:-$(env_host "${app}" "${env}")}"
 
-# The namespace (with its DEV/PRD node rule) is created by onboarding, which the homelab repo owns (its
-# scripts/onboard-app.sh, driven by its homelab_apps list), never here: the pipeline's deployer can't create or
+# The namespace (with its DEV/PRD node rule) is created by onboarding (the homelab repo's scripts/onboard-app.sh,
+# run by the apps pipeline's "onboarded" job as app-onboarder), never here: the pipeline's deployer can't create or
 # change namespaces, and "kubectl apply" fails if it's missing.
 
 shopt -s nullglob
