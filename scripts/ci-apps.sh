@@ -71,15 +71,17 @@ case "${1:-}" in
     if ! compgen -G "apps/${app}/k8s/[0-9][0-9]-*ingress*.yaml" >/dev/null; then
       echo "${app} has no Ingress: nothing reachable from outside to smoke-test."
     elif [ -x "apps/${app}/tests/integration.sh" ]; then
-      # Wait for the app's route, not just for Traefik: until Traefik has loaded a new Ingress it answers with its
-      # own 404, so "any HTTP answer" ends the wait too early on an app's first deploy. 000 = no connection.
+      # Wait for the app itself, not just for Traefik. On an app's first deploy Traefik answers with its own pages
+      # for a moment: 404 until it has loaded the new Ingress, then 5xx (e.g. 503) until it has the new pod.
+      # So keep waiting on 000 (no connection), 404 and 5xx; any other answer comes from the app.
       ok=""; code=""
       for _ in $(seq 1 20); do
         code="$(curl -s -o /dev/null -w '%{http_code}' -H "Host: ${host}" "http://${ip}/" || true)"
-        case "${code}" in 000|404|"") ;; *) ok=1; break ;; esac
+        case "${code}" in 000|404|5??|"") ;; *) ok=1; break ;; esac
         sleep 3
       done
       [ -n "${ok}" ] || { echo "Ingress ${host} not answering (last HTTP code: ${code:-none})." >&2; exit 1; }
+      echo "Ingress ${host} answered HTTP ${code}."
       "apps/${app}/tests/integration.sh" "http://${ip}" "${host}"
     else
       echo "FAIL: ${app} has an Ingress but no apps/${app}/tests/integration.sh" >&2; exit 1
