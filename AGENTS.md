@@ -38,3 +38,18 @@ lives in `homelab`.
 - An app is onboarded (namespace, deployer account, OpenBao role) by
   adding it to `homelab`'s `homelab_apps` list — that change needs
   platform approval and happens in the `homelab` repo, not here.
+
+## Change Tracking
+
+All significant repository changes must be recorded in:
+
+- `docs/changelog/changelog.md`
+- `docs/changelog/bugfixes.md`
+
+When making changes:
+- New features go to "Added"
+- Behavior changes go to "Changed"
+- Defects go to "Fixed"
+- Removed functionality goes to "Removed"
+
+Bug investigations and remediations should also be recorded in `bugfixes.md`.
