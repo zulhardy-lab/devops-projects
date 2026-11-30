@@ -236,21 +236,13 @@ function bridgeView() {
 }
 
 function hearingPanel() {
-  const answers = {
-    'Take the blame': 'The room goes quiet. Some of them believe you.',
-    'Defend the choice': 'You give your reasons. The witness does not look away.',
-    'Name the officer': 'Your officers hear their names. They will remember it.',
-  };
   const testimony = witnesses(game).map((m, i) => {
-    const reply = h('p', { class: 'muted', role: 'status' });
     const line = m.status === 'broken' ? `You gave your word: “${m.text}” You broke it.`
       : m.status === 'kept' ? `You gave your word: “${m.text}” You kept it.` : m.text;
     return h('div', { class: 'witness' },
       h('p', { class: 'muted' }, `Witness ${i + 1}: ${m.who ?? 'a member of the crew'}`),
       h('p', { class: 'quote' }, line),
-      h('p', { class: 'muted' }, `Cause: ${m.brokenBy ?? m.cause}`),
-      h('div', { class: 'row' }, Object.entries(answers).map(([label, text]) => h('button', { type: 'button', onclick: () => { reply.textContent = text; } }, label))),
-      reply);
+      h('p', { class: 'muted' }, `Cause: ${m.brokenBy ?? m.cause}`));
   });
   const officers = Object.entries(OFFICERS).map(([id, o]) => h('li', {}, `${o.name} was ${game.officers[id].bold ? o.bold : o.careful}.`));
   return [
