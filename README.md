@@ -55,8 +55,8 @@ flowchart LR
     C -->|"fail"| A
     C -->|"pass"| D["Review and merge (manual)"]
     D --> E["Build the image, test and scan it again, publish it"]
-    E --> F{"Is the app onboarded on the homelab?"}
-    F -->|"no"| W["Warning: not deployed"]
+    E --> F{"Onboard the app (namespaces, deploy accounts)"}
+    F -->|"failed"| W["Warning: not deployed"]
     F -->|"yes"| G["Deploy to DEV (dev01) + smoke test"]
     G --> H["Approval for PRD (manual)"]
     H --> I["Deploy to PRD (prd01) + smoke test"]
@@ -86,8 +86,10 @@ merged once `lint` and `quality` pass.
 scans run again on the merged code. Then the image is built, tested and scanned, and only if all of that passes is
 it pushed to GHCR, tagged with the commit it came from.
 
-**Step 5: Onboarded?** The homelab runner (ops01) checks that the app's namespaces exist. If the app isn't onboarded
-yet, you get a warning and it stops here: nothing is deployed.
+**Step 5: Onboard.** The homelab runner (ops01) gets a 10-minute credential for the account `app-onboarder` and runs
+the homelab repo's `scripts/onboard-app.sh` for the app: it creates (or re-applies) the namespaces `<app>-dev` and
+`<app>-prd` and their deploy accounts. The homelab decides what an app gets and only lets `app-onboarder` create
+exactly that. If onboarding fails, you get a warning and it stops here: nothing is deployed.
 
 **Step 6: Deploy to DEV.** No approval needed. The runner gets a 10-minute deploy credential from OpenBao, applies
 the app's Kubernetes files to `<app>-dev` (pods run on dev01), waits for the rollout, and smoke-tests it through the
@@ -138,15 +140,12 @@ apps/<name>/
 
 ✅ The PR checks show a new `app (<name>)` check, and it passes.
 
-**Step 2: Onboard it on the homelab.** In the **homelab repo**, add `<name>` to `homelab_apps` in
-`ansible/inventory/group_vars/all.yml`, in a pull request. Merge it, then approve the homelab run (environment
-`platform`). That creates the app's namespaces, its deploy accounts and its OpenBao roles. Why in the homelab repo?
-Deciding which apps may run on the cluster is a platform decision, so it stays with the platform.
+**Step 2: Merge it.** That's all: there's no homelab pull request. The `apps` workflow onboards the app by itself
+(namespaces `<name>-dev` and `<name>-prd`, deploy accounts), then deploys it to DEV, then to PRD once approved. To
+deploy again later, merge any change to the app (or run the `apps` workflow by hand: **Actions** → **apps** →
+**Run workflow**). What an app is allowed to get is still decided in the homelab repo.
 
-✅ In the homelab run's log, the onboarding step lists `<name>`.
-
-**Step 3: Deploy it.** Merge any change to the app (or run the `apps` workflow by hand: **Actions** → **apps** →
-**Run workflow**). It deploys to DEV, then to PRD once approved.
+✅ In the `apps` run, the `onboarded` job's log shows `Onboarded <name> (dev and prd).`
 
 ✅ The DEV smoke test passes, and the app answers at its DEV address.
 
@@ -179,7 +178,7 @@ Done once, by hand, in GitHub's settings (the AI assistant working in this repo 
 | Repo → **Settings** → **Actions** → **General** | Fork pull request workflows: require approval for **all** outside collaborators | Strangers' PRs can't run pipelines without your OK |
 | Repo → **Settings** → **Code security** | Secret scanning and push protection **on** | GitHub blocks pushes that contain secrets |
 | Org → **Settings** → **Actions** → **Runner groups** | The group with the homelab runner allows **public repositories**, and only `homelab` and `devops-projects` | Only these two repos can use the runner at home |
-| On the homelab (ops01) | Run the homelab bootstrap once more | So OpenBao knows this repo's login roles (`projects-check`, `projects-dev`, `projects-prd`) |
+| On the homelab (ops01) | Run the homelab bootstrap once more | So OpenBao knows this repo's login roles (`projects-onboard`, `projects-dev`, `projects-prd`) and the roles `app-onboarder`, `dev-deployer`, `prd-deployer` |
 
 ## What's in this repo
 
