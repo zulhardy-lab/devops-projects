@@ -7,15 +7,17 @@ name: apps
 #   repo-scan      (GitHub-hosted) : Trivy on the whole repo (secrets, misconfigurations, vulnerabilities)
 #   build          (GitHub-hosted) : build image -> integration test against the container -> image scan
 #                                    -> push ghcr.io/zulhardy-lab/<app> (only if all of that passed)
-#   onboarded      (ops01)         : which of the apps to deploy are onboarded (read-only OpenBao role).
+#   onboarded      (ops01)         : onboard the apps to deploy (namespaces + deployer accounts, DEV and PRD),
+#                                    as the limited Kubernetes account app-onboarder.
 #                                    Apps with apps/<app>/deploy.disabled stop after build.
-#                                    Apps not onboarded get a warning and are not deployed.
+#                                    Apps that fail onboarding get a warning and are not deployed.
 #   deploy-dev     (ops01)         : deploy to <app>-dev on dev01, then smoke test       [environment: dev]
 #   deploy-prd     (ops01) APPROVAL: deploy to <app>-prd on prd01, then smoke test       [environment: prd]
 #
-# This repo can only DEPLOY. Onboarding (namespaces, deployer accounts, OpenBao roles) is owned by the homelab repo
-# (zulhardy-lab/homelab): an app is onboarded once it is in that repo's homelab_apps list and the homelab pipeline
-# has run after the platform approval.
+# Onboarding happens here, on every run, as the Kubernetes account app-onboarder (namespace openbao), using the
+# homelab repo's scripts/onboard-app.sh and its template, checked out from zulhardy-lab/homelab main. The homelab
+# decides what an app gets: app-onboarder may only create <app>-dev / <app>-prd namespaces with the right labels,
+# the deployer / app-reader accounts and fixed RoleBindings (RBAC + ValidatingAdmissionPolicy homelab-app-onboarder).
 #
 # Approvals are GitHub environment rules (required reviewers). OpenBao only hands out DEV credentials to jobs in
 # environment "dev" and PRD credentials to jobs in "prd" (the GitHub token only names an environment after its
@@ -147,14 +149,26 @@ jobs:
       ready: ${{ steps.check.outputs.ready }}
     permissions:
       contents: read
-      id-token: write # GitHub OIDC token for OpenBao (role projects-check: read-only)
+      id-token: write # GitHub OIDC token for OpenBao (role projects-onboard: 10-minute app-onboarder token)
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - name: Apps onboarded on the homelab
+      - name: Checkout the homelab's onboarding script and template
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: zulhardy-lab/homelab
+          ref: main
+          path: .homelab
+          sparse-checkout: |
+            scripts/onboard-app.sh
+            ansible/files/k8s/app-deployer-rbac.yaml.tmpl
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
+      - name: Onboard apps (namespaces + deployer accounts, DEV and PRD)
         id: check
         env:
           APPS: ${{ needs.detect.outputs.deploy_apps }}
@@ -177,7 +191,7 @@ jobs:
         app: ${{ fromJSON(needs.onboarded.outputs.ready) }}
     permissions:
       contents: read
-      id-token: write # GitHub OIDC token for OpenBao (role projects-dev: DEV deployers only)
+      id-token: write # GitHub OIDC token for OpenBao (role projects-dev: DEV deployer role dev-deployer only)
     steps:
       - name: Checkout (full history, needed to compute the image tag)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -203,7 +217,7 @@ jobs:
         app: ${{ fromJSON(needs.onboarded.outputs.ready) }}
     permissions:
       contents: read
-      id-token: write # GitHub OIDC token for OpenBao (role projects-prd: PRD deployers only)
+      id-token: write # GitHub OIDC token for OpenBao (role projects-prd: PRD deployer role prd-deployer only)
     steps:
       - name: Checkout (full history, needed to compute the image tag)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

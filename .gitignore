@@ -24,3 +24,6 @@ Thumbs.db
 .terraform/
 *.tfvars
 !example.tfvars
+
+# The homelab's onboarding script, checked out by apps.yml (job onboarded)
+.homelab/
