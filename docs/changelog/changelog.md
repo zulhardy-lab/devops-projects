@@ -30,4 +30,7 @@
 
 ### Removed
 
+- dreadnought: the three reply buttons on each hearing witness (take the blame, defend the choice, name the
+  officer). They only showed a line of text and did not affect the ending.
+
 - The homelab allowlist onboarding step (a homelab pull request per app) and the read-only `projects-check` role use.
