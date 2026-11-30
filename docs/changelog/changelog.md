@@ -21,6 +21,9 @@
 - The smoke test's readiness wait (`scripts/ci-apps.sh deploy`) now waits until the Ingress answers with something
   other than 000 / 404, so an app's first deploy no longer fails on Traefik's 404 before the route is loaded.
 
+- The same wait now also keeps waiting on 5xx (Traefik's error page while it doesn't have the new pod yet) and logs
+  the HTTP code it ended on.
+
 ### Removed
 
 - The homelab allowlist onboarding step (a homelab pull request per app) and the read-only `projects-check` role use.
