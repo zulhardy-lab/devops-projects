@@ -2,7 +2,7 @@ name: apps
 
 # After a merge: test, scan, build, then deploy every changed app under apps/ to DEV, then PRD.
 #
-#   detect         (GitHub-hosted) : which apps changed (all of them if shared files changed)
+#   detect         (GitHub-hosted) : which apps changed (all of them if scripts/, .github/ or .trivyignore changed)
 #   test           (GitHub-hosted) : unit tests per app
 #   repo-scan      (GitHub-hosted) : Trivy on the whole repo (secrets, misconfigurations, vulnerabilities)
 #   build          (GitHub-hosted) : build image -> integration test against the container -> image scan

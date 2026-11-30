@@ -15,6 +15,9 @@
 
 ### Fixed
 
+- A merge that changes one app plus docs (`README.md`, `docs/changelog/`, ...) no longer redeploys every app: only
+  `scripts/`, `.github/` and `.trivyignore` count as shared files (`scripts/changed-apps.sh`).
+
 - The smoke test's readiness wait (`scripts/ci-apps.sh deploy`) now waits until the Ingress answers with something
   other than 000 / 404, so an app's first deploy no longer fails on Traefik's 404 before the route is loaded.
 
