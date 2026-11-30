@@ -25,3 +25,14 @@
   smoke test; such an app needs a route at `/` (or this check changed). Other codes (200, 3xx, 401, 5xx) end the
   wait as before and are then judged by `integration.sh`.
 
+#### Smoke test still fails on a first PRD deploy after the 000/404 fix
+
+- **Problem:** in a manual `apps` run for hpa-demo (both namespaces newly created), DEV passed but PRD's smoke test
+  failed with `/healthz did not return 'ok'` 0.01 s after the rollout finished, although the app then worked.
+- **Root cause:** the readiness wait stopped on any code other than 000 / 404. Right after a first deploy, Traefik
+  can already have the route but not the new pod's endpoint, and answers with its own 5xx page (most likely 503;
+  the code was not logged, so this is inferred from the timing). The wait took that as ready.
+- **Fix:** keep waiting on 5xx too (still 20 tries x 3 s), and log the HTTP code the wait ended on.
+- **Regression risk:** low. An app whose `/` keeps returning 5xx now fails after 60 s with that code in the message
+  instead of at once in `integration.sh`.
+
