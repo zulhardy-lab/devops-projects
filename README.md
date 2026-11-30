@@ -28,6 +28,7 @@ of your own. Every term is explained the first time it appears, and there's a wo
 | Project | What you'll learn from it | Folder and guide | Image |
 |---|---|---|---|
 | **hpa-demo** | Load balancing and autoscaling on Kubernetes: pods go 1 → 5 → 1 as load rises and falls, shown live on a dashboard with a load slider. Runs on any cluster with metrics-server | [apps/hpa-demo](apps/hpa-demo/README.md) | `ghcr.io/zulhardy-lab/hpa-demo` |
+| **dreadnought** | A small browser game about commanding a starship, packaged as a container: a static site with a tiny Python server, tests in two languages and a locked-down pod | [apps/dreadnought](apps/dreadnought/README.md) | `ghcr.io/zulhardy-lab/dreadnought` |
 
 ## Words you'll see
 
