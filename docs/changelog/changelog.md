@@ -4,6 +4,10 @@
 
 ### Added
 
+- New app `apps/dreadnought`: The Dreadnought, a 5-day browser game demo (12 events, 4 officers, standing
+  orders). Purpose: a second showcase app. Behaviour: static files served by a standard-library Python server;
+  the game runs in the browser. Constraints: no saves, database, secrets or new packages.
+
 - The `apps` pipeline onboards its own apps: the `onboarded` job runs the homelab repo's `scripts/onboard-app.sh`
   as the limited Kubernetes account `app-onboarder` (OpenBao login role `projects-onboard`), after checking that
   the homelab's admission policy `homelab-app-onboarder` is enforcing. Adding an app is now just a folder under

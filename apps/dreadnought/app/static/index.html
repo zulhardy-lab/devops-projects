@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>The Dreadnought: demo</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="app.css">
+</head>
+<body>
+  <main>
+    <header id="hud">
+      <h1>The Dreadnought</h1>
+      <div id="status" aria-live="polite"></div>
+      <button id="help" type="button" aria-expanded="false" aria-controls="helpbox">How to play</button>
+    </header>
+    <section id="helpbox" class="panel" hidden>
+      <h2>How to play</h2>
+      <p>You are the captain. Get through 5 days without losing the ship or its people. At the end, a hearing asks
+        you to answer for what happened.</p>
+      <ol>
+        <li><strong>Choose your orders.</strong> Pick up to 2 before you start. Officers follow them in their own way.</li>
+        <li><strong>Pick a place.</strong> A yellow <strong>!</strong> on the ship means someone is waiting there.</li>
+        <li><strong>Go and listen.</strong> Once you go, you must answer before leaving.</li>
+        <li><strong>Send one message (optional).</strong> Choose it from the list <em>before</em> you click your answer.</li>
+        <li><strong>Make your choice.</strong> Anything you did not handle is decided by its officer.</li>
+        <li><strong>Read what happened,</strong> then continue. Each day has 3 watches.</li>
+      </ol>
+      <h3>Watch out for</h3>
+      <ul>
+        <li><strong>Food</strong> drops each day. At 4 days or less there is a shortage. At 0 the run ends.</li>
+        <li><strong>Warnings</strong> can grow into disasters if nobody deals with them.</li>
+        <li><strong>Promises</strong> are remembered. Breaking one has a cost.</li>
+        <li><strong>Grievances</strong> in the Commons can end in mutiny.</li>
+        <li><strong>Officers differ</strong> every run. Notice who is careful and who acts on their own.</li>
+      </ul>
+      <p class="muted">There is no perfect answer. You can change orders once at the start of a day.</p>
+      <button id="helpclose" type="button" class="primary">Got it</button>
+    </section>
+    <div class="board">
+      <div class="shipbox">
+        <svg id="ship" viewBox="0 0 260 480" role="group" aria-label="The Ninth Bastion">
+          <g id="stars" class="stars"></g>
+          <circle cx="30" cy="440" r="62" fill="#1C3355"/>
+          <circle cx="14" cy="424" r="42" fill="#24406A"/>
+          <g fill="#34496B" stroke="#6A83AD">
+            <path d="M130 14 L146 56 L114 56 Z"/>
+            <path d="M100 56 H160 L176 84 V130 H84 V84 Z"/>
+            <path d="M104 130 H156 V158 H104 Z"/>
+            <path d="M66 158 H194 L212 180 V256 L194 278 H66 L48 256 V180 Z"/>
+            <path d="M102 278 H158 V304 H102 Z"/>
+            <path d="M82 304 H178 L192 328 V376 L170 396 H90 L68 376 V328 Z"/>
+            <path d="M94 396 H122 L126 422 H90 Z"/>
+            <path d="M138 396 H166 L170 422 H134 Z"/>
+          </g>
+          <g class="flame" fill="#6FD3E8">
+            <path d="M94 422 H122 L108 456 Z"/>
+            <path d="M138 422 H166 L152 456 Z"/>
+          </g>
+          <line x1="130" y1="56" x2="130" y2="396" stroke="#8DA6CE" stroke-width="3" stroke-dasharray="4 5"/>
+          <g stroke="#6A83AD">
+            <line x1="48" y1="180" x2="22" y2="166"/>
+            <line x1="212" y1="180" x2="238" y2="166"/>
+            <circle cx="22" cy="166" r="4" fill="#EF6B5B"/>
+            <circle cx="238" cy="166" r="4" fill="#5BD69A"/>
+          </g>
+          <g id="windows"></g>
+          <circle cx="130" cy="352" r="30" fill="#7A2E16"/>
+          <circle cx="130" cy="352" r="20" fill="#E2662C"/>
+          <circle class="core" cx="130" cy="352" r="9" fill="#FFD27A"/>
+          <g class="place" id="place-citadel" role="button" tabindex="0" data-place="citadel">
+            <rect class="ring" x="78" y="52" width="104" height="82" rx="8"/>
+            <rect class="tag" x="90" y="82" width="80" height="24" rx="12"/>
+            <text x="130" y="98">Citadel</text>
+            <g class="alert"><circle cx="180" cy="58" r="10"/><text x="180" y="62">!</text></g>
+          </g>
+          <g class="place" id="place-commons" role="button" tabindex="0" data-place="commons">
+            <rect class="ring" x="44" y="154" width="172" height="128" rx="8"/>
+            <rect class="tag" x="86" y="206" width="88" height="24" rx="12"/>
+            <text x="130" y="222">Commons</text>
+            <g class="alert"><circle cx="214" cy="160" r="10"/><text x="214" y="164">!</text></g>
+          </g>
+          <g class="place" id="place-furnace" role="button" tabindex="0" data-place="furnace">
+            <rect class="ring" x="64" y="300" width="132" height="100" rx="8"/>
+            <rect class="tag" x="90" y="308" width="80" height="24" rx="12"/>
+            <text x="130" y="324">Furnace</text>
+            <g class="alert"><circle cx="196" cy="306" r="10"/><text x="196" y="310">!</text></g>
+          </g>
+        </svg>
+      </div>
+      <div class="side">
+        <section id="panel" class="panel" aria-live="polite">
+          <noscript>This demo needs JavaScript.</noscript>
+        </section>
+        <section id="logbox" class="panel log" hidden>
+          <h2>Ship log</h2>
+          <ol id="log"></ol>
+        </section>
+      </div>
+    </div>
+  </main>
+  <script type="module" src="js/ui.js"></script>
+</body>
+</html>
