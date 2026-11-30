@@ -6,7 +6,7 @@ name: PR checks
 #
 #   lint       : yamllint, shellcheck
 #   repo-scan  : Trivy: secrets, misconfigurations (Dockerfiles, Kubernetes, ...), dependency vulnerabilities
-#   detect     : which apps the PR touches (all of them if shared files changed)
+#   detect     : which apps the PR touches (all of them if scripts/, .github/ or .trivyignore changed)
 #   app        : per app: unit tests -> build image -> integration test against the container -> image scan
 #   quality    : one summary check that fails if any of the above failed (make THIS the required check)
 on:
