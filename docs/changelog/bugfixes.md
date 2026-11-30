@@ -12,6 +12,16 @@
 
 ### DevOps
 
+#### dreadnought's coverage test fails on the PR runner but passes locally
+
+- **Problem:** in the first PR checks of `feat/dreadnought-demo`, the 2,000-run test in
+  `apps/dreadnought/tests/rules.test.js` never reached the flood event (M02). It passed on the author's machine.
+- **Root cause:** the random test player almost always repaired the coolant fault, so M02 depended on luck. It also
+  shuffled orders with a random `sort()` comparator, whose number of calls differs between JavaScript engines, so
+  each Node version played different runs.
+- **Fix:** on even seeds the test player never orders the repair, and orders are picked without `sort()`.
+- **Regression risk:** none for the game: only the test changed.
+
 #### Smoke test fails on an app's first deploy (`GET /healthz did not return 'ok'`)
 
 - **Problem:** in `apps` run 46367131648, hpa-demo's first deploys to DEV and PRD succeeded (rollout OK) but the
