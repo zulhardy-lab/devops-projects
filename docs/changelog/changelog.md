@@ -4,8 +4,17 @@
 
 ### Added
 
+- The `apps` pipeline onboards its own apps: the `onboarded` job runs the homelab repo's `scripts/onboard-app.sh`
+  as the limited Kubernetes account `app-onboarder` (OpenBao login role `projects-onboard`), after checking that
+  the homelab's admission policy `homelab-app-onboarder` is enforcing. Adding an app is now just a folder under
+  `apps/` (without `deploy.disabled`); no homelab pull request.
+
 ### Changed
+
+- Deploys use the shared OpenBao roles `dev-deployer` / `prd-deployer` instead of per-app `<env>-<app>` roles.
 
 ### Fixed
 
 ### Removed
+
+- The homelab allowlist onboarding step (a homelab pull request per app) and the read-only `projects-check` role use.

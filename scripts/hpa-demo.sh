@@ -19,7 +19,7 @@
 #   SKIP_INGRESS=1    don't create the Ingress (for clusters without Traefik, e.g. minikube, kind)
 #
 # On the author's homelab, deploys happen automatically after merge (.github/workflows/apps.yml), once the app is
-# onboarded by the homelab repo (zulhardy-lab/homelab, list homelab_apps).
+# onboarded by that pipeline (with the homelab repo's scripts/onboard-app.sh).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -64,7 +64,7 @@ case "${1:-}" in
     ;;
   delete)
     if kubectl get namespace "${ns}" -o jsonpath='{.metadata.labels.homelab\.zulhardy/app}' 2>/dev/null | grep -q .; then
-      echo "${ns} is managed by the homelab pipeline (onboarded). Not deleting it from here." >&2
+      echo "${ns} is onboarded by the apps pipeline. Not deleting it from here." >&2
       echo "Removing an onboarded app is a manual step: see docs/AUTOMATION.md in the homelab repo." >&2
       exit 1
     fi

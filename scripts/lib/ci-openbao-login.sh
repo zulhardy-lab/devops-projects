@@ -8,10 +8,11 @@
 #
 # OpenBao login roles (set up by the homelab repo's scripts/bootstrap-automation.sh), all limited to this repo
 # (by ID), main, and this repo's .github/workflows/apps.yml:
-#   projects-check : no environment     -> may only READ which apps are onboarded
-#   projects-dev   : environment "dev"  -> DEV deployer tokens only
-#   projects-prd   : environment "prd"  -> PRD deployer tokens only (GitHub requires approval first)
-# This repo can't onboard apps (namespaces, deployer accounts, OpenBao roles): the homelab repo does that.
+#   projects-onboard : no environment     -> app-onboarder tokens only (onboard apps, limited by the homelab's
+#                                           admission policy homelab-app-onboarder)
+#   projects-dev     : environment "dev"  -> DEV deployer tokens only (role dev-deployer)
+#   projects-prd     : environment "prd"  -> PRD deployer tokens only (role prd-deployer; GitHub requires approval first)
+# What an onboarded app gets (namespaces, accounts, permissions) is decided by the homelab repo, not here.
 
 export BAO_ADDR="https://127.0.0.1:8200"
 export BAO_CACERT="/etc/openbao/tls-ca.crt"

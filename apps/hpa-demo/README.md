@@ -280,7 +280,7 @@ From an earlier version of the homelab (2 nodes, namespace `hpa-demo`, before th
 | You see | Likely cause | What to do |
 |---|---|---|
 | Dashboard: **No cluster data: Not running in Kubernetes** | The app runs outside a cluster (e.g. `python app.py` on your laptop) | Expected. The load still works; the cluster parts stay empty |
-| Dashboard: **No cluster data: Can't read the Kubernetes API** | The `app-reader` account or its Role is missing | `kubectl -n hpa-demo-dev auth can-i list pods --as=system:serviceaccount:hpa-demo-dev:app-reader` should say `yes`. If not, re-run `scripts/hpa-demo.sh deploy` (own cluster) or the homelab's onboarding (homelab) |
+| Dashboard: **No cluster data: Can't read the Kubernetes API** | The `app-reader` account or its Role is missing | `kubectl -n hpa-demo-dev auth can-i list pods --as=system:serviceaccount:hpa-demo-dev:app-reader` should say `yes`. If not, re-run `scripts/hpa-demo.sh deploy` (own cluster) or the `apps` workflow, which onboards again (homelab) |
 | Dashboard: CPU shows `…`, Average CPU stays empty | metrics-server not installed or still starting | `kubectl top pods -n hpa-demo-dev`. Wait a minute, or install metrics-server |
 | Dashboard: load is on but nothing scales | The tab is in the background (browsers slow it down), or the level is 50% or less | Keep the tab in front, and pick 100% or more |
 | Dashboard: "Answered by" shows only one pod | You're using `kubectl port-forward`, which goes to one pod | Use the Ingress address to see the load balancing |
@@ -297,9 +297,10 @@ You don't need any of this to **try** the demo: on your own cluster, `scripts/hp
 kubeconfig. This section is about how the author's homelab deploys it automatically. The full story, step by step,
 is in this repo's [README](../../README.md#how-a-change-gets-deployed-step-by-step).
 
-**Before the first deploy:** hpa-demo had to be **onboarded** on the homelab, i.e. added to `homelab_apps` in the
-[homelab repo](https://github.com/zulhardy-lab/homelab). Onboarding creates its namespaces (`hpa-demo-dev`,
-`hpa-demo-prd`), its deploy accounts, and the dashboard's read-only `app-reader` account
+**Before every deploy:** the pipeline **onboards** hpa-demo by itself, with the
+[homelab repo](https://github.com/zulhardy-lab/homelab)'s `scripts/onboard-app.sh`. Onboarding creates (or
+re-applies) its namespaces (`hpa-demo-dev`, `hpa-demo-prd`), its deploy accounts, and the dashboard's read-only
+`app-reader` account
 ([`app-deployer-rbac.yaml.tmpl`](https://github.com/zulhardy-lab/homelab/blob/main/ansible/files/k8s/app-deployer-rbac.yaml.tmpl)).
 
 **Every time a change under `apps/hpa-demo/` is merged:**
