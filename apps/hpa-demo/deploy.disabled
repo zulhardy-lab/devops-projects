@@ -1,0 +1,2 @@
+Deploys switched off on 2026-11-30: the demo was removed from the homelab (namespaces hpa-demo-dev / hpa-demo-prd deleted by hand).
+Delete this file in a pull request to onboard and deploy it again.

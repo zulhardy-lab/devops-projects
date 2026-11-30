@@ -20,4 +20,7 @@
 
 ### Removed
 
+- hpa-demo is no longer deployed (`apps/hpa-demo/deploy.disabled`); its code stays as an example. It is still tested,
+  scanned and built.
+
 - The homelab allowlist onboarding step (a homelab pull request per app) and the read-only `projects-check` role use.

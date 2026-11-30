@@ -90,6 +90,7 @@ Never:
 - Add AI as commit author
 - Add AI as co-author
 - Add AI to Co-Authored-By trailers
+- Add AI in comments or PR remarks
 
 ---
 
