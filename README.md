@@ -126,6 +126,11 @@ There are no stored passwords or keys for deploying. Instead:
 
 ## Add your own project
 
+**Quickest way (Python):** copy [`apps/template`](apps/template/README.md) and follow the steps in its README, from
+your branch to DEV and PRD. The template itself is tested on pull requests but never published or deployed.
+
+The same thing by hand, for any language:
+
 **Step 1: Create the app's folder** under `apps/` in a pull request:
 
 ```
@@ -159,11 +164,12 @@ The deploy accounts are only allowed to do certain things, so your files have to
 
 | Rule | Why |
 |---|---|
-| `<name>`: lowercase letters, digits and `-`; up to 40 characters; not `default`, `openbao` or `kube-*` | It becomes the namespaces `<name>-dev` and `<name>-prd` |
+| `<name>`: lowercase letters, digits and `-`; up to 40 characters; not `template`, `default`, `openbao` or `kube-*` | It becomes the namespaces `<name>-dev` and `<name>-prd` |
 | No `Namespace` objects and no `namespace:` lines | The pipeline puts each file into the right environment's namespace |
 | `image: APP_IMAGE` for your own image | The pipeline swaps in the exact image built for this commit, so DEV and PRD run the same thing |
 | `host: APP_INGRESS_HOST` in an Ingress | The pipeline swaps in the environment's web address |
 | `APP_ENV` anywhere | Swapped for `dev` or `prd`, if a file has to differ between them |
+| `APP_NAME` anywhere | Swapped for the app's folder name, so a copied folder needs no renaming |
 | No `nodeSelector` / `nodeName` | Kubernetes already places DEV pods on dev01 and PRD pods on prd01 |
 | Only these object types: Deployment, StatefulSet, Service, ConfigMap, PersistentVolumeClaim, Ingress, HorizontalPodAutoscaler, Job | That's what the deploy accounts may create. Need something else (e.g. a Secret)? Propose it in the homelab repo |
 | Nothing gets deleted by the pipeline | Removing objects or a whole app is a manual step, on purpose |
@@ -185,6 +191,7 @@ Done once, by hand, in GitHub's settings (the AI assistant working in this repo 
 
 ```
 apps/                 One folder per project (e.g. apps/hpa-demo)
+apps/template/        Copy this to start a new app (never published or deployed)
 scripts/              What the pipelines actually do: tests, Trivy scans, image build, deploy
 scripts/lib/          OpenBao login, DEV/PRD addresses, the pinned Trivy install
 .github/workflows/    pr-checks.yml (every pull request) and apps.yml (after a merge)
