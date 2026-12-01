@@ -4,6 +4,9 @@
 
 ### Added
 
+- New app `apps/template-test`: an unchanged copy of `apps/template`. Purpose: test deploying a new app to DEV and
+  PRD. Constraints: temporary; removing what it deploys is a manual step.
+
 - `apps/template`: a Python web app to copy when starting a new app, with instructions from branch to DEV and PRD.
   Purpose: a new app that passes the pipeline without writing it from scratch. Behaviour: PR checks test it; the
   `apps` pipeline never publishes or deploys it (`scripts/changed-apps.sh releasable`). `scripts/deploy.sh` now also
