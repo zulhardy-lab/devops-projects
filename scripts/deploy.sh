@@ -8,6 +8,7 @@
 #   APP_INGRESS_HOST   -> prd: APP.192.168.0.103.nip.io (prd01)   dev: APP.192.168.0.104.nip.io (dev01)
 #                         (or the APP_INGRESS_HOST environment variable; see scripts/lib/envs.sh)
 #   APP_ENV            -> dev or prd (lets manifests differ per environment if ever needed)
+#   APP_NAME           -> the app's folder name (apps/APP), so a copied app needs no renaming in k8s/
 # Optional: SKIP_INGRESS=1 skips files with "ingress" in their name.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -37,7 +38,7 @@ files=("${dir}"/[0-9][0-9]-*.yaml)
 echo "Deploying ${app} to ${env} (namespace ${ns})${image:+ with ${image}}"
 for f in "${files[@]}"; do
   case "${f}" in *ingress*) if [ "${SKIP_INGRESS:-0}" = "1" ]; then echo "skip ${f}"; continue; fi ;; esac
-  sed -e "s|APP_IMAGE|${image}|g" -e "s|APP_INGRESS_HOST|${host}|g" -e "s|APP_ENV|${env}|g" "${f}" \
+  sed -e "s|APP_IMAGE|${image}|g" -e "s|APP_INGRESS_HOST|${host}|g" -e "s|APP_ENV|${env}|g" -e "s|APP_NAME|${app}|g" "${f}" \
     | kubectl apply -n "${ns}" -f -
 done
 

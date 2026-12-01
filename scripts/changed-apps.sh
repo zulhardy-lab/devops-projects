@@ -2,6 +2,8 @@
 # changed-apps.sh push BEFORE AFTER   -> JSON list of apps to build/deploy for a push
 # changed-apps.sh dispatch APP|all    -> JSON list for a manual run
 # changed-apps.sh deployable JSON     -> the same list without apps that have deploying switched off
+# changed-apps.sh releasable JSON     -> the same list without apps/template, which is never published or deployed
+#                                       (it's the folder new apps are copied from; PR checks still test it)
 #
 # Switching deploys off for an app: add the file apps/NAME/deploy.disabled (its text says why). The app is
 # still tested, scanned and built, but not onboarded and not deployed to DEV or PRD. Delete the file to switch
@@ -43,6 +45,10 @@ case "${mode}" in
   deployable)
     echo "${2:?missing JSON list}" | python3 -I -c 'import json,sys; [print(a) for a in json.load(sys.stdin)]' |
       while read -r a; do [ -f "apps/${a}/deploy.disabled" ] || echo "${a}"; done | to_json
+    ;;
+  releasable)
+    echo "${2:?missing JSON list}" |
+      python3 -I -c 'import json,sys; [print(a) for a in json.load(sys.stdin) if a != "template"]' | to_json
     ;;
   *) echo "unknown mode ${mode}" >&2; exit 1 ;;
 esac
