@@ -28,6 +28,8 @@
 
 ### Fixed
 
+- A pull request or merge that removes an app no longer fails app detection (`scripts/changed-apps.sh push`).
+
 - A merge that changes one app plus docs (`README.md`, `docs/changelog/`, ...) no longer redeploys every app: only
   `scripts/`, `.github/` and `.trivyignore` count as shared files (`scripts/changed-apps.sh`).
 
