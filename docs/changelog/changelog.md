@@ -39,6 +39,9 @@
 
 ### Removed
 
+- `apps/template-test`: the temporary copy of the app template. Its deployment test is done. What it deployed
+  (namespaces, image) is removed by hand.
+
 - dreadnought: the three reply buttons on each hearing witness (take the blame, defend the choice, name the
   officer). They only showed a line of text and did not affect the ending.
 
