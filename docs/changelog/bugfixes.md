@@ -12,6 +12,16 @@
 
 ### DevOps
 
+#### A pull request that removes an app fails the `detect` check
+
+- **Problem:** in the PR checks removing `apps/template-test`, `detect` failed with exit code 1 and no message, so
+  `quality` failed too. `apps.yml` calls the same script, so the run after the merge would have failed as well.
+- **Root cause:** in `scripts/changed-apps.sh push`, the loop ran `[ -d apps/NAME/k8s ] && echo NAME`. When the last
+  changed app no longer existed, the loop returned 1, and `pipefail` / `set -e` ended the script after it had
+  already printed the correct list.
+- **Fix:** use `if`, so a missing folder is skipped without a failing status.
+- **Regression risk:** low. Only the exit status changes; the list of apps is the same.
+
 #### dreadnought's coverage test fails on the PR runner but passes locally
 
 - **Problem:** in the first PR checks of `feat/dreadnought-demo`, the 2,000-run test in

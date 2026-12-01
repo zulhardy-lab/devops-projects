@@ -38,7 +38,8 @@ case "${mode}" in
       all_apps | to_json
     else
       echo "${changed}" | awk -F/ '$1 == "apps" {print $2}' | while read -r a; do
-        [ -d "apps/${a}/k8s" ] && echo "${a}"
+        # "if", not "&&": a deleted app listed last must not make the loop (and so this script) fail.
+        if [ -d "apps/${a}/k8s" ]; then echo "${a}"; fi
       done | to_json
     fi
     ;;
