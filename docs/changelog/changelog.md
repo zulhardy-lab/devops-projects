@@ -4,6 +4,12 @@
 
 ### Added
 
+- `apps/template`: a Python web app to copy when starting a new app, with instructions from branch to DEV and PRD.
+  Purpose: a new app that passes the pipeline without writing it from scratch. Behaviour: PR checks test it; the
+  `apps` pipeline never publishes or deploys it (`scripts/changed-apps.sh releasable`). `scripts/deploy.sh` now also
+  replaces `APP_NAME` in manifests with the app's folder name. Constraints: standard library only, no database or
+  secrets; the app name `template` is reserved.
+
 - New app `apps/dreadnought`: The Dreadnought, a 5-day browser game demo (12 events, 4 officers, standing
   orders). Purpose: a second showcase app. Behaviour: static files served by a standard-library Python server;
   the game runs in the browser. Constraints: no saves, database, secrets or new packages.
