@@ -2,7 +2,8 @@ name: apps
 
 # After a merge: test, scan, build, then deploy every changed app under apps/ to DEV, then PRD.
 #
-#   detect         (GitHub-hosted) : which apps changed (all of them if scripts/, .github/ or .trivyignore changed)
+#   detect         (GitHub-hosted) : which apps changed (all of them if scripts/, .github/ or .trivyignore changed);
+#                                    apps/template is left out: it is only tested by the PR checks
 #   test           (GitHub-hosted) : unit tests per app
 #   repo-scan      (GitHub-hosted) : Trivy on the whole repo (secrets, misconfigurations, vulnerabilities)
 #   build          (GitHub-hosted) : build image -> integration test against the container -> image scan
@@ -73,6 +74,7 @@ jobs:
           else
             apps="$(bash scripts/changed-apps.sh push "${BEFORE}" "${AFTER}")"
           fi
+          apps="$(bash scripts/changed-apps.sh releasable "${apps}")"
           deploy_apps="$(bash scripts/changed-apps.sh deployable "${apps}")"
           echo "Apps to test and build: ${apps}"
           echo "Apps to deploy:         ${deploy_apps}"
