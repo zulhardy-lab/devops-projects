@@ -25,6 +25,10 @@ spec:
           topologyKey: kubernetes.io/hostname
           whenUnsatisfiable: DoNotSchedule
           nodeTaintsPolicy: Honor
+          # Count only the pods of this rollout (same pod-template-hash). Without it the old pods are counted while
+          # a rolling update runs, and the new pods can all end up on one node once the old ones are gone.
+          matchLabelKeys:
+            - pod-template-hash
           labelSelector:
             matchLabels:
               app: APP_NAME
