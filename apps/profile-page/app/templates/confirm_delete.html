@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+
+{% block title %}{{ heading }} - Zulhardy Rahim's Scratchpad{% endblock %}
+
+{% block content %}
+<main class="login-wrap">
+    <div class="card">
+        <h1>{{ heading }}</h1>
+        <p>{{ warning }}</p>
+        <article class="comment-preview"><p>{{ preview }}</p></article>
+        <form method="POST" class="confirm-actions">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button type="submit" class="btn btn-danger">Delete permanently</button>
+            <a class="btn" href="{{ url_for('index') }}">Cancel</a>
+        </form>
+    </div>
+</main>
+{% endblock %}
