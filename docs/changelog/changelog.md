@@ -29,6 +29,11 @@
 
 ### Changed
 
+- `template`, `dreadnought` and `hpa-demo` spread pods with `whenUnsatisfiable: DoNotSchedule` and
+  `nodeTaintsPolicy: Honor` (was `ScheduleAnyway`). Purpose: at least one pod on each worker for high availability,
+  and the autoscaler can still add pods, kept even across the workers. Constraints: needs Kubernetes 1.26+ (the
+  cluster runs 1.37).
+
 - Moved to the homelab-V2 platform (hosts master01 / k8s01 / k8s02, Debian 13). The `dev` environment is now `uat`:
   GitHub environment `uat`, workflow job `deploy-uat`, OpenBao login role `projects-uat` and Kubernetes role
   `uat-deployer`, namespaces `<app>-uat`. `apps.yml` now checks out the onboarding script from `zulhardy-lab/homelab-V2`,

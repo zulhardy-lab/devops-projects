@@ -14,12 +14,16 @@ spec:
       labels:
         app: hpa-demo
     spec:
-      # Prefer one pod per worker (k8s01 / k8s02), so losing or draining a node leaves a pod running.
-      # ScheduleAnyway: if a worker is down, the pods still start on the other one instead of staying Pending.
+      # Keep the pods evenly spread over the workers (k8s01 / k8s02): at least one on each, and more as the
+      # autoscaler adds them (3 pods = 2+1, 5 pods = 3+2). Losing or draining a node leaves a pod running.
+      # nodeTaintsPolicy: Honor leaves out nodes the pod cannot run on (master01 is tainted, and a down worker
+      # is tainted not-ready). Without it master01 counts as an empty node, the minimum stays 0, and maxSkew 1
+      # allows only one pod per worker, so the autoscaler's extra pods stay Pending.
       topologySpreadConstraints:
         - maxSkew: 1
           topologyKey: kubernetes.io/hostname
-          whenUnsatisfiable: ScheduleAnyway
+          whenUnsatisfiable: DoNotSchedule
+          nodeTaintsPolicy: Honor
           labelSelector:
             matchLabels:
               app: hpa-demo
