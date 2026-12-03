@@ -171,7 +171,7 @@ The deploy accounts are only allowed to do certain things, so your files have to
 | `APP_ENV` anywhere | Swapped for `uat` or `prd`, if a file has to differ between them |
 | `APP_NAME` anywhere | Swapped for the app's folder name, so a copied folder needs no renaming |
 | No `nodeSelector` / `nodeName` | UAT and PRD both run on both workers (k8s01 and k8s02); nothing pins an app to a node, and a node label that no longer exists would leave the pod Pending |
-| At least 2 replicas, spread one per worker (`topologySpreadConstraints` on `kubernetes.io/hostname`, `DoNotSchedule`, `nodeTaintsPolicy: Honor`) | Platform rule: losing or draining one worker must not take the app down. An app that can't (e.g. SQLite on a single volume, like `profile-page`) stays at 1 replica until it has a separate database |
+| At least 2 replicas, spread across the workers (`topologySpreadConstraints` on `kubernetes.io/hostname`, `DoNotSchedule`, `nodeTaintsPolicy: Honor`) | Platform rule: losing or draining one worker must not take the app down. An app that can't (e.g. SQLite on a single volume, like `profile-page`) stays at 1 replica until it has a separate database |
 | Only these object types: Deployment, StatefulSet, Service, ConfigMap, PersistentVolumeClaim, Ingress, HorizontalPodAutoscaler, Job | That's what the deploy accounts may create. Need something else (e.g. a Secret)? Propose it in the homelab-V2 repo |
 | Nothing gets deleted by the pipeline | Removing objects or a whole app is a manual step, on purpose |
 

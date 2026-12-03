@@ -5,7 +5,7 @@ metadata:
   labels:
     app: hpa-demo
 spec:
-  # No "replicas" here on purpose: the HorizontalPodAutoscaler decides how many pods run (at least 2, one per worker).
+  # No "replicas" here on purpose: the HorizontalPodAutoscaler decides how many pods run (at least 2, spread across the workers).
   selector:
     matchLabels:
       app: hpa-demo

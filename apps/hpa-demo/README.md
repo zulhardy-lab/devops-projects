@@ -76,7 +76,7 @@ page sends small requests (`/burn`, about 20 ms of CPU each) at the matching rat
 
 | Level | Expect | Why |
 |---|---|---|
-| Off | 2 pods | Nothing to do; the minimum is 2 (one per worker) |
+| Off | 2 pods | Nothing to do; the minimum is 2 (spread across the workers) |
 | 50% | 2 pods | Exactly the target |
 | 100% | about 2 pods | 100 ÷ 50 |
 | 200% | about 4 pods | 200 ÷ 50 |
@@ -168,7 +168,7 @@ and open `http://localhost:8080`. The dashboard works, but [Inference] port-forw
 so you'll see the scaling but not the load balancing ("Answered by" shows one pod).
 
 **2. Open `http://hpa-demo.<your-node-ip>.nip.io`** in your browser.
-✅ The top right says **Live**, the map shows 2 pods (one per worker), and Pod events lists it.
+✅ The top right says **Live**, the map shows 2 pods (on separate workers), and Pod events lists it.
 
 **3. Click 200%** and leave the tab open. Within 1–2 minutes:
 - the pod turns amber (above 50%), the Autoscaler says **Scaling out**, and Pod events shows `scale out 2 → 4 pods`;

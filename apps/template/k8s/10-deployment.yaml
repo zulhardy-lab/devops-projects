@@ -6,7 +6,7 @@ metadata:
   labels:
     app: APP_NAME
 spec:
-  # At least 2 pods, spread over both workers (see topologySpreadConstraints).
+  # At least 2 pods, spread across the workers for availability (see topologySpreadConstraints).
   replicas: 2
   selector:
     matchLabels:
