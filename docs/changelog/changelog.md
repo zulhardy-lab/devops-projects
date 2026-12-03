@@ -4,6 +4,11 @@
 
 ### Added
 
+- New app `apps/profile-page`: the Flask profile site (profile, blog, comments, replies, login) imported from the
+  author's separate project. Purpose: deploy the personal site to the homelab. Behaviour: served by gunicorn; SQLite
+  database and a generated session key live on a 1 Gi PersistentVolumeClaim; one replica. Constraints: no Secret
+  objects are allowed for deploys, so `SECRET_KEY` is generated on first start; DEV and PRD keep separate data.
+
 - New app `apps/template-test`: an unchanged copy of `apps/template`. Purpose: test deploying a new app to DEV and
   PRD. Constraints: temporary; removing what it deploys is a manual step.
 

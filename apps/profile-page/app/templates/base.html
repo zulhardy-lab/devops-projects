@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{% block title %}Zulhardy Rahim's Scratchpad{% endblock %}</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/site.css') }}">
+</head>
+<body>
+    <header class="site-header">
+        <div class="inner">
+            <nav class="nav-actions" aria-label="Account">
+                {% if username %}
+                    <span class="nav-user">Logged in as <strong>{{ username }}</strong></span>
+                    <a class="btn" href="{{ url_for('logout') }}">Logout</a>
+                {% else %}
+                    <a class="btn" href="{{ url_for('login') }}">Login</a>
+                    <a class="btn btn-primary" href="{{ url_for('register') }}">Sign up</a>
+                {% endif %}
+            </nav>
+        </div>
+    </header>
+
+    {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+            <div class="flash-wrap" role="status">
+                {% for category, message in messages %}
+                    <div class="notice {{ category }}">{{ message }}</div>
+                {% endfor %}
+            </div>
+        {% endif %}
+    {% endwith %}
+
+    {% block content %}{% endblock %}
+
+    <footer class="site-footer">
+        Created by <strong>Zulhardy Rahim</strong> |
+        <a href="https://www.linkedin.com/in/zulhardy-rahim/" target="_blank" rel="noopener noreferrer">LinkedIn Profile</a>
+    </footer>
+</body>
+</html>

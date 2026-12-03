@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+
+{% block title %}Edit post - Zulhardy Rahim's Scratchpad{% endblock %}
+
+{% block content %}
+<main class="login-wrap wide">
+    <div class="card">
+        <h1>Edit post</h1>
+
+        {% if error %}
+        <div class="notice error" role="alert">{{ error }}</div>
+        <br>
+        {% endif %}
+
+        <form method="POST">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <div class="form-row">
+                <label for="title">Title (optional)</label>
+                <input type="text" id="title" name="title" value="{{ title_value }}" maxlength="200">
+            </div>
+            <div class="form-row">
+                <label for="contents">Post</label>
+                <textarea id="contents" name="contents" class="post-textarea" maxlength="8000" required>{{ content_value }}</textarea>
+            </div>
+            <div class="confirm-actions">
+                <button type="submit" class="btn btn-primary">Save changes</button>
+                <a class="btn" href="{{ url_for('index') }}">Cancel</a>
+            </div>
+        </form>
+    </div>
+</main>
+{% endblock %}

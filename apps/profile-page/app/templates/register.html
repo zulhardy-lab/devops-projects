@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+
+{% block title %}Sign up - Zulhardy Rahim's Scratchpad{% endblock %}
+
+{% block content %}
+<main class="login-wrap">
+    <div class="card">
+        <h1>Sign up</h1>
+        <p>Create an account to leave a comment.</p>
+
+        {% if error %}
+        <div class="notice error" role="alert">{{ error }}</div>
+        <br>
+        {% endif %}
+
+        <form method="POST">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <div class="hp-field" aria-hidden="true">
+                <label for="website">Leave this field empty</label>
+                <input type="text" id="website" name="website" tabindex="-1" autocomplete="off">
+            </div>
+            <div class="form-row">
+                <label for="username">Username</label>
+                <input type="text" id="username" name="username" value="{{ username or '' }}" autocomplete="username" minlength="3" maxlength="30" pattern="[A-Za-z0-9_]+" required>
+                <p class="field-hint">3-30 characters: letters, numbers and underscores.</p>
+            </div>
+            <div class="form-row">
+                <label for="password">Password</label>
+                <input type="password" id="password" name="password" autocomplete="new-password" minlength="8" required>
+                <p class="field-hint">At least 8 characters.</p>
+            </div>
+            <div class="form-row">
+                <label for="confirm_password">Confirm password</label>
+                <input type="password" id="confirm_password" name="confirm_password" autocomplete="new-password" minlength="8" required>
+            </div>
+            <button type="submit" class="btn btn-primary btn-block">Create account</button>
+        </form>
+
+        <p class="auth-switch">Already have an account? <a href="{{ url_for('login') }}">Log in</a></p>
+    </div>
+    <a class="back-link" href="{{ url_for('index') }}">&larr; Back to home</a>
+</main>
+{% endblock %}
