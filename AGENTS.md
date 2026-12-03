@@ -20,30 +20,30 @@ Read these first — they are not restated below.
 ## Purpose
 
 Mini-projects/apps repository. It has no Ansible provisioning of its
-own and never touches VM/cluster setup — that lives in `homelab`. It
+own and never touches VM/cluster setup — that lives in `homelab-V2`. It
 onboards and deploys its own apps, within limits the homelab sets.
 
 ## Layout
 
 - One folder per app under `apps/<app>/`.
 - Pipeline: `pr-checks.yml` (lint/validate on PR) and `apps.yml`
-  (onboard + deploy on merge, using `homelab`'s OpenBao login roles
-  `projects-onboard` / `projects-dev` / `projects-prd`).
+  (onboard + deploy on merge, using `homelab-V2`'s OpenBao login roles
+  `projects-onboard` / `projects-uat` / `projects-prd`).
 - Images are published to `ghcr.io/zulhardy-lab/<app>`.
-- Deploys run on the shared self-hosted org runner on `ops01`
-  (labels `self-hosted`/`homelab`/`ops01`) — registered in `homelab`,
+- Deploys run on the shared self-hosted org runner on `master01`
+  (labels `self-hosted`/`homelab`) — registered in `homelab-V2`,
   not here.
-- Environments: `dev` (no reviewers) and `prd` (reviewer required,
+- Environments: `uat` (no reviewers) and `prd` (reviewer required,
   no admin bypass); both deploy from `main` only.
 - Adding an app is just a folder under `apps/<app>/` (without
-  `deploy.disabled`); no `homelab` PR. The `apps.yml` job `onboarded`
-  runs `homelab`'s `scripts/onboard-app.sh` (checked out from
-  `homelab` main into `.homelab/`) as the Kubernetes account
+  `deploy.disabled`); no `homelab-V2` PR. The `apps.yml` job `onboarded`
+  runs `homelab-V2`'s `scripts/onboard-app.sh` (checked out from
+  `homelab-V2` main into `.homelab/`) as the Kubernetes account
   `app-onboarder`, which the homelab restricts (RBAC + admission policy
-  `homelab-app-onboarder`) to the app's `<app>-dev`/`<app>-prd`
+  `homelab-app-onboarder`) to the app's `<app>-uat`/`<app>-prd`
   namespaces and fixed accounts. What an app gets is decided in
-  `homelab`; changing that still needs platform approval there.
-- Deploys use the shared OpenBao roles `dev-deployer`/`prd-deployer`
+  `homelab-V2`; changing that still needs platform approval there.
+- Deploys use the shared OpenBao roles `uat-deployer`/`prd-deployer`
   (no per-app roles). Never use the old `projects-check` or
   `<env>-<app>` roles.
 

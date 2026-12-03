@@ -113,7 +113,7 @@ class BurnForTest(unittest.TestCase):
         self.assertGreaterEqual(time.thread_time() - start, 0.015)
 
 
-def pod(name, node="dev01", ready=True, phase="Running", deleting=False):
+def pod(name, node="k8s01", ready=True, phase="Running", deleting=False):
     meta = {"name": name, "creationTimestamp": "2026-11-27T08:58:00Z"}
     if deleting:
         meta["deletionTimestamp"] = "2026-11-27T09:00:00Z"
@@ -128,7 +128,7 @@ class BuildStateTest(unittest.TestCase):
         {"metadata": {"name": "hpa-demo-a"}, "containers": [{"usage": {"cpu": "75000000n"}}]},
         {"metadata": {"name": "hpa-demo-b"}, "containers": [{"usage": {"cpu": "40m"}}, {"usage": {"cpu": "10m"}}]},
     ]}
-    HPA = {"spec": {"minReplicas": 1, "maxReplicas": 5, "metrics": [
+    HPA = {"spec": {"minReplicas": 2, "maxReplicas": 5, "metrics": [
                {"type": "Resource", "resource": {"name": "cpu", "target": {"type": "Utilization", "averageUtilization": 50}}}]},
            "status": {"currentReplicas": 3, "desiredReplicas": 4, "lastScaleTime": "2026-11-27T08:59:00Z",
                       "currentMetrics": [{"type": "Resource", "resource": {"name": "cpu", "current": {"averageUtilization": 62}}}]}}
@@ -143,12 +143,12 @@ class BuildStateTest(unittest.TestCase):
         self.assertEqual(by["hpa-demo-b"]["cpuPercent"], 50)  # containers added up
         self.assertEqual((by["hpa-demo-c"]["state"], by["hpa-demo-c"]["cpuPercent"]), ("Starting", None))
         self.assertEqual(by["hpa-demo-d"]["state"], "Terminating")
-        self.assertEqual(by["hpa-demo-a"]["node"], "dev01")
+        self.assertEqual(by["hpa-demo-a"]["node"], "k8s01")
         self.assertEqual(by["hpa-demo-a"]["created"], "2026-11-27T08:58:00Z")
 
     def test_autoscaler(self):
         a = app.build_state(self.PODS, self.HPA, self.METRICS, "me")["autoscaler"]
-        self.assertEqual(a, {"min": 1, "max": 5, "targetPercent": 50, "cpuPercent": 62, "current": 3, "desired": 4,
+        self.assertEqual(a, {"min": 2, "max": 5, "targetPercent": 50, "cpuPercent": 62, "current": 3, "desired": 4,
                              "lastScaleTime": "2026-11-27T08:59:00Z"})
 
     def test_missing_hpa_and_metrics(self):

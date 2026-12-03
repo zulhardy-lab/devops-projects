@@ -6,7 +6,8 @@ metadata:
   labels:
     app: APP_NAME
 spec:
-  replicas: 1
+  # At least 2 pods, spread over both workers (see topologySpreadConstraints).
+  replicas: 2
   selector:
     matchLabels:
       app: APP_NAME
@@ -15,6 +16,14 @@ spec:
       labels:
         app: APP_NAME
     spec:
+      # One pod per worker (k8s01 / k8s02): losing a node, or draining one for maintenance, leaves a pod running.
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: DoNotSchedule
+          labelSelector:
+            matchLabels:
+              app: APP_NAME
       # The app only serves web pages: the pod never talks to the Kubernetes API.
       automountServiceAccountToken: false
       securityContext:

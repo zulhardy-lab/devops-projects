@@ -1,7 +1,7 @@
 # devops-projects
 
 Small DevOps projects for **learning and showcasing skills**. Each project is an app that is tested, scanned and
-built automatically on GitHub, then deployed to a home Kubernetes cluster with two environments: **DEV** (for
+built automatically on GitHub, then deployed to a home Kubernetes cluster with two environments: **UAT** (for
 trying things) and **PRD** (production, the "real" one).
 
 This page explains, step by step, **how a change travels from your code to a running app**, and how to add a project
@@ -38,11 +38,11 @@ of your own. Every term is explained the first time it appears, and there's a wo
 | **Pull request (PR)** | "Here are my changes, please add them to `main`." Checks run on it automatically |
 | **Merge** | Add a PR's changes to `main`. In this repo, merging is done manually after the checks pass |
 | **Pipeline / workflow** | A list of automatic steps GitHub runs (`.github/workflows/*.yml`) |
-| **Runner** | The computer that runs a pipeline's steps. *GitHub-hosted* runners are GitHub's machines; the *homelab runner* is a VM at home (ops01) |
+| **Runner** | The computer that runs a pipeline's steps. *GitHub-hosted* runners are GitHub's machines; the *homelab runner* is a VM at home (master01) |
 | **Image** | A packaged app, ready to run in a container. Stored in GitHub's registry, **GHCR** |
 | **Kubernetes (k3s)** | Software that runs containers across several machines. k3s is a small version of it |
-| **Namespace** | A separate area inside Kubernetes. Each app gets two: `<app>-dev` and `<app>-prd` |
-| **Onboarding** | Giving an app its namespaces and permissions on the homelab. Done in the homelab repo, not here |
+| **Namespace** | A separate area inside Kubernetes. Each app gets two: `<app>-uat` and `<app>-prd` |
+| **Onboarding** | Giving an app its namespaces and permissions on the homelab. Done in the homelab-V2 repo, not here |
 | **OpenBao** | The homelab's secrets vault. The pipeline gets short-lived deploy credentials from it |
 | **Smoke test** | A quick check after a deploy that the app answers |
 | **Trivy** | A scanner that looks for leaked secrets, unsafe settings and known vulnerabilities |
@@ -58,9 +58,9 @@ flowchart LR
     D --> E["Build the image, test and scan it again, publish it"]
     E --> F{"Onboard the app (namespaces, deploy accounts)"}
     F -->|"failed"| W["Warning: not deployed"]
-    F -->|"yes"| G["Deploy to DEV (dev01) + smoke test"]
+    F -->|"yes"| G["Deploy to UAT (k8s01 and k8s02) + smoke test"]
     G --> H["Approval for PRD (manual)"]
-    H --> I["Deploy to PRD (prd01) + smoke test"]
+    H --> I["Deploy to PRD (k8s01 and k8s02) + smoke test"]
 ```
 
 There are **two manual steps**: the review and merge, and the approval for PRD. Everything else runs by itself.
@@ -87,29 +87,29 @@ merged once `lint` and `quality` pass.
 scans run again on the merged code. Then the image is built, tested and scanned, and only if all of that passes is
 it pushed to GHCR, tagged with the commit it came from.
 
-**Step 5: Onboard.** The homelab runner (ops01) gets a 10-minute credential for the account `app-onboarder` and runs
-the homelab repo's `scripts/onboard-app.sh` for the app: it creates (or re-applies) the namespaces `<app>-dev` and
+**Step 5: Onboard.** The homelab runner (master01) gets a 10-minute credential for the account `app-onboarder` and runs
+the homelab-V2 repo's `scripts/onboard-app.sh` for the app: it creates (or re-applies) the namespaces `<app>-uat` and
 `<app>-prd` and their deploy accounts. The homelab decides what an app gets and only lets `app-onboarder` create
 exactly that. If onboarding fails, you get a warning and it stops here: nothing is deployed.
 
-**Step 6: Deploy to DEV.** No approval needed. The runner gets a 10-minute deploy credential from OpenBao, applies
-the app's Kubernetes files to `<app>-dev` (pods run on dev01), waits for the rollout, and smoke-tests it through the
-DEV address.
+**Step 6: Deploy to UAT.** No approval needed. The runner gets a 10-minute deploy credential from OpenBao, applies
+the app's Kubernetes files to `<app>-uat` (pods run on k8s01 and k8s02), waits for the rollout, and smoke-tests it through the
+UAT address.
 
 **Step 7: Approve PRD (manual).** The PRD job waits until it's approved in GitHub (**Actions** → the run → **Review
-deployments**). Leave it unapproved if you only want DEV.
+deployments**). Leave it unapproved if you only want UAT.
 
-**Step 8: Deploy to PRD.** The same image as DEV, a 10-minute credential that only works in `<app>-prd` (pods on
-prd01), a rollout check and a smoke test.
+**Step 8: Deploy to PRD.** The same image as UAT, a 10-minute credential that only works in `<app>-prd` (pods on
+k8s01 and k8s02), a rollout check and a smoke test.
 
 | Step | Where it runs | Approval? |
 |---|---|---|
 | PR checks | GitHub's machines | No |
 | Review and merge | GitHub | **Manual** |
 | Build, test, scan, publish | GitHub's machines | No |
-| Onboarded? | Homelab runner (ops01) | No |
-| Deploy to DEV | Homelab runner (ops01) | No (environment `dev`) |
-| Deploy to PRD | Homelab runner (ops01) | **Manual** (environment `prd`) |
+| Onboarded? | Homelab runner (master01) | No |
+| Deploy to UAT | Homelab runner (master01) | No (environment `uat`) |
+| Deploy to PRD | Homelab runner (master01) | **Manual** (environment `prd`) |
 
 ## How the pipeline logs in, without passwords
 
@@ -119,7 +119,7 @@ There are no stored passwords or keys for deploying. Instead:
    workflow and environment it is.
 2. The deploy job shows that ID card to the homelab's **OpenBao**.
 3. OpenBao checks it. It only accepts **this repo** (checked by its ID, so a renamed copy doesn't count), branch
-   `main`, workflow `apps.yml`, and gives DEV credentials only to jobs in environment `dev`, and PRD credentials only
+   `main`, workflow `apps.yml`, and gives UAT credentials only to jobs in environment `uat`, and PRD credentials only
    to **approved** jobs in `prd`.
 4. OpenBao hands back a Kubernetes credential that lasts **10 minutes** and works in **one namespace** only. It can
    create and update the app's objects, but it can't read Secrets or delete anything.
@@ -127,7 +127,7 @@ There are no stored passwords or keys for deploying. Instead:
 ## Add your own project
 
 **Quickest way (Python):** copy [`apps/template`](apps/template/README.md) and follow the steps in its README, from
-your branch to DEV and PRD. The template itself is tested on pull requests but never published or deployed.
+your branch to UAT and PRD. The template itself is tested on pull requests but never published or deployed.
 
 The same thing by hand, for any language:
 
@@ -136,7 +136,7 @@ The same thing by hand, for any language:
 ```
 apps/<name>/
   app/Dockerfile          optional: if present, it's built into ghcr.io/zulhardy-lab/<name>:sha-<commit>; must EXPOSE a port
-  k8s/10-*.yaml           Kubernetes files, NUMBERED: applied in order to <name>-dev, then <name>-prd
+  k8s/10-*.yaml           Kubernetes files, NUMBERED: applied in order to <name>-uat, then <name>-prd
   k8s/<other>.yaml        not numbered = not deployed automatically (e.g. load-generator.yaml)
   tests/test_*.py         REQUIRED unit tests (Python unittest), or an executable tests/unit.sh for other languages
   tests/integration.sh    REQUIRED if there's a Dockerfile or an Ingress: integration.sh BASE_URL [HOST_HEADER]
@@ -147,13 +147,13 @@ apps/<name>/
 ✅ The PR checks show a new `app (<name>)` check, and it passes.
 
 **Step 2: Merge it.** That's all: there's no homelab pull request. The `apps` workflow onboards the app by itself
-(namespaces `<name>-dev` and `<name>-prd`, deploy accounts), then deploys it to DEV, then to PRD once approved. To
+(namespaces `<name>-uat` and `<name>-prd`, deploy accounts), then deploys it to UAT, then to PRD once approved. To
 deploy again later, merge any change to the app (or run the `apps` workflow by hand: **Actions** → **apps** →
-**Run workflow**). What an app is allowed to get is still decided in the homelab repo.
+**Run workflow**). What an app is allowed to get is still decided in the homelab-V2 repo.
 
 ✅ In the `apps` run, the `onboarded` job's log shows `Onboarded <name> (dev and prd).`
 
-✅ The DEV smoke test passes, and the app answers at its DEV address.
+✅ The UAT smoke test passes, and the app answers at its UAT address.
 
 **Switching deploys off and on:** add `apps/<name>/deploy.disabled` (with a short note why) to stop deploying; delete
 it to start again. Do either in a pull request. Whatever is already running stays as it is.
@@ -164,14 +164,15 @@ The deploy accounts are only allowed to do certain things, so your files have to
 
 | Rule | Why |
 |---|---|
-| `<name>`: lowercase letters, digits and `-`; up to 40 characters; not `template`, `default`, `openbao` or `kube-*` | It becomes the namespaces `<name>-dev` and `<name>-prd` |
+| `<name>`: lowercase letters, digits and `-`; up to 40 characters; not `template`, `default`, `openbao` or `kube-*` | It becomes the namespaces `<name>-uat` and `<name>-prd` |
 | No `Namespace` objects and no `namespace:` lines | The pipeline puts each file into the right environment's namespace |
-| `image: APP_IMAGE` for your own image | The pipeline swaps in the exact image built for this commit, so DEV and PRD run the same thing |
+| `image: APP_IMAGE` for your own image | The pipeline swaps in the exact image built for this commit, so UAT and PRD run the same thing |
 | `host: APP_INGRESS_HOST` in an Ingress | The pipeline swaps in the environment's web address |
-| `APP_ENV` anywhere | Swapped for `dev` or `prd`, if a file has to differ between them |
+| `APP_ENV` anywhere | Swapped for `uat` or `prd`, if a file has to differ between them |
 | `APP_NAME` anywhere | Swapped for the app's folder name, so a copied folder needs no renaming |
-| No `nodeSelector` / `nodeName` | Kubernetes already places DEV pods on dev01 and PRD pods on prd01 |
-| Only these object types: Deployment, StatefulSet, Service, ConfigMap, PersistentVolumeClaim, Ingress, HorizontalPodAutoscaler, Job | That's what the deploy accounts may create. Need something else (e.g. a Secret)? Propose it in the homelab repo |
+| No `nodeSelector` / `nodeName` | UAT and PRD both run on both workers (k8s01 and k8s02); nothing pins an app to a node, and a node label that no longer exists would leave the pod Pending |
+| At least 2 replicas, spread one per worker (`topologySpreadConstraints` on `kubernetes.io/hostname`) | Platform rule: losing or draining one worker must not take the app down. An app that can't (e.g. SQLite on a single volume, like `profile-page`) is an exception to agree on |
+| Only these object types: Deployment, StatefulSet, Service, ConfigMap, PersistentVolumeClaim, Ingress, HorizontalPodAutoscaler, Job | That's what the deploy accounts may create. Need something else (e.g. a Secret)? Propose it in the homelab-V2 repo |
 | Nothing gets deleted by the pipeline | Removing objects or a whole app is a manual step, on purpose |
 
 ## One-time setup of this repo
@@ -180,12 +181,12 @@ Done once, by hand, in GitHub's settings (the AI assistant working in this repo 
 
 | Where | What to set | Why |
 |---|---|---|
-| Repo → **Settings** → **Environments** | `dev`: no reviewers, deployment branches **Selected** → `main`. `prd`: required reviewer **yourself**, **Selected** → `main`, admin bypass **off**. The names must match exactly | This is what makes the PRD approval manual. OpenBao checks the names |
+| Repo → **Settings** → **Environments** | `uat`: no reviewers, deployment branches **Selected** → `main`. `prd`: required reviewer **yourself**, **Selected** → `main`, admin bypass **off**. The names must match exactly | This is what makes the PRD approval manual. OpenBao checks the names |
 | Repo → **Settings** → **Rules** → **Rulesets** | A ruleset on `main`: pull request required, status checks `lint` and `quality`, block force pushes and deletion | Nothing reaches `main` without passing the checks |
 | Repo → **Settings** → **Actions** → **General** | Fork pull request workflows: require approval for **all** outside collaborators | Strangers' PRs can't run pipelines without your OK |
 | Repo → **Settings** → **Code security** | Secret scanning and push protection **on** | GitHub blocks pushes that contain secrets |
-| Org → **Settings** → **Actions** → **Runner groups** | The group with the homelab runner allows **public repositories**, and only `homelab` and `devops-projects` | Only these two repos can use the runner at home |
-| On the homelab (ops01) | Run the homelab bootstrap once more | So OpenBao knows this repo's login roles (`projects-onboard`, `projects-dev`, `projects-prd`) and the roles `app-onboarder`, `dev-deployer`, `prd-deployer` |
+| Org → **Settings** → **Actions** → **Runner groups** | The group with the homelab runner allows **public repositories**, and only `homelab-V2` and `devops-projects` | Only these two repos can use the runner at home |
+| On the homelab (master01) | Run the homelab bootstrap once more | So OpenBao knows this repo's login roles (`projects-onboard`, `projects-uat`, `projects-prd`) and the roles `app-onboarder`, `uat-deployer`, `prd-deployer` |
 
 ## What's in this repo
 
@@ -193,7 +194,7 @@ Done once, by hand, in GitHub's settings (the AI assistant working in this repo 
 apps/                 One folder per project (e.g. apps/hpa-demo)
 apps/template/        Copy this to start a new app (never published or deployed)
 scripts/              What the pipelines actually do: tests, Trivy scans, image build, deploy
-scripts/lib/          OpenBao login, DEV/PRD addresses, the pinned Trivy install
+scripts/lib/          OpenBao login, UAT/PRD addresses, the pinned Trivy install
 .github/workflows/    pr-checks.yml (every pull request) and apps.yml (after a merge)
 AGENTS.md             Rules for the AI assistant working in this repo
 ```
@@ -209,5 +210,5 @@ be read, tested and moved to another CI system (e.g. Azure DevOps) without rewri
   credentials.
 - **Everything is pinned.** Actions by commit SHA, base images by digest, Trivy by checksum, so a build can't
   silently pick up something different.
-- **Emergency stop:** disable Actions for this repo, or stop the shared runner on ops01 with
-  `sudo systemctl stop 'actions.runner.*'` (that also stops the homelab repo's pipelines).
+- **Emergency stop:** disable Actions for this repo, or stop the shared runner on master01 with
+  `sudo systemctl stop 'actions.runner.*'` (that also stops the homelab-V2 repo's pipelines).

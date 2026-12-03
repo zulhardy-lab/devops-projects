@@ -1,6 +1,6 @@
 name: apps
 
-# After a merge: test, scan, build, then deploy every changed app under apps/ to DEV, then PRD.
+# After a merge: test, scan, build, then deploy every changed app under apps/ to UAT, then PRD.
 #
 #   detect         (GitHub-hosted) : which apps changed (all of them if scripts/, .github/ or .trivyignore changed);
 #                                    apps/template is left out: it is only tested by the PR checks
@@ -8,27 +8,27 @@ name: apps
 #   repo-scan      (GitHub-hosted) : Trivy on the whole repo (secrets, misconfigurations, vulnerabilities)
 #   build          (GitHub-hosted) : build image -> integration test against the container -> image scan
 #                                    -> push ghcr.io/zulhardy-lab/<app> (only if all of that passed)
-#   onboarded      (ops01)         : onboard the apps to deploy (namespaces + deployer accounts, DEV and PRD),
+#   onboarded      (master01)      : onboard the apps to deploy (namespaces + deployer accounts, UAT and PRD),
 #                                    as the limited Kubernetes account app-onboarder.
 #                                    Apps with apps/<app>/deploy.disabled stop after build.
 #                                    Apps that fail onboarding get a warning and are not deployed.
-#   deploy-dev     (ops01)         : deploy to <app>-dev on dev01, then smoke test       [environment: dev]
-#   deploy-prd     (ops01) APPROVAL: deploy to <app>-prd on prd01, then smoke test       [environment: prd]
+#   deploy-uat     (master01)      : deploy to <app>-uat on k8s01 + k8s02, then smoke test [environment: uat]
+#   deploy-prd     (master01) APPROVAL: deploy to <app>-prd on k8s01 + k8s02, then smoke test [environment: prd]
 #
 # Onboarding happens here, on every run, as the Kubernetes account app-onboarder (namespace openbao), using the
-# homelab repo's scripts/onboard-app.sh and its template, checked out from zulhardy-lab/homelab main. The homelab
-# decides what an app gets: app-onboarder may only create <app>-dev / <app>-prd namespaces with the right labels,
+# homelab repo's scripts/onboard-app.sh and its template, checked out from zulhardy-lab/homelab-V2 main. The homelab
+# decides what an app gets: app-onboarder may only create <app>-uat / <app>-prd namespaces with the right labels,
 # the deployer / app-reader accounts and fixed RoleBindings (RBAC + ValidatingAdmissionPolicy homelab-app-onboarder).
 #
-# Approvals are GitHub environment rules (required reviewers). OpenBao only hands out DEV credentials to jobs in
-# environment "dev" and PRD credentials to jobs in "prd" (the GitHub token only names an environment after its
+# Approvals are GitHub environment rules (required reviewers). OpenBao only hands out UAT credentials to jobs in
+# environment "uat" and PRD credentials to jobs in "prd" (the GitHub token only names an environment after its
 # approval has passed).
 #
-# The ops01 runner is shared with the homelab repo (one org-level runner), so jobs there run one at a time.
+# The master01 runner is shared with the homelab-V2 repo (one org-level runner), so jobs there run one at a time.
 # No "concurrency" group on purpose: GitHub keeps only one waiting job per group and cancels older waiting ones.
 #
 # NOTE: OpenBao only accepts GitHub tokens from this file on main of this repo (by repo ID).
-#       Renaming it breaks deploys until the homelab repo's scripts/bootstrap-automation.sh is updated and re-run.
+#       Renaming it breaks deploys until the homelab-V2 repo's scripts/bootstrap-automation.sh is updated and re-run.
 on:
   push:
     branches: [main]
@@ -161,7 +161,7 @@ jobs:
       - name: Checkout the homelab's onboarding script and template
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          repository: zulhardy-lab/homelab
+          repository: zulhardy-lab/homelab-V2
           ref: main
           path: .homelab
           sparse-checkout: |
@@ -170,7 +170,7 @@ jobs:
           sparse-checkout-cone-mode: false
           persist-credentials: false
 
-      - name: Onboard apps (namespaces + deployer accounts, DEV and PRD)
+      - name: Onboard apps (namespaces + deployer accounts, UAT and PRD)
         id: check
         env:
           APPS: ${{ needs.detect.outputs.deploy_apps }}
@@ -180,11 +180,11 @@ jobs:
           echo "ready=$(cat "${out}")" >> "${GITHUB_OUTPUT}"
           rm -f "${out}"
 
-  deploy-dev:
+  deploy-uat:
     needs: onboarded
     if: github.ref == 'refs/heads/main' && needs.onboarded.outputs.ready != '[]'
     runs-on: [self-hosted, homelab]
-    environment: dev # no approval
+    environment: uat # no approval
     timeout-minutes: 15
     strategy:
       fail-fast: false
@@ -193,7 +193,7 @@ jobs:
         app: ${{ fromJSON(needs.onboarded.outputs.ready) }}
     permissions:
       contents: read
-      id-token: write # GitHub OIDC token for OpenBao (role projects-dev: DEV deployer role dev-deployer only)
+      id-token: write # GitHub OIDC token for OpenBao (role projects-uat: UAT deployer role uat-deployer only)
     steps:
       - name: Checkout (full history, needed to compute the image tag)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -201,13 +201,13 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Deploy ${{ matrix.app }} to DEV and smoke-test it
+      - name: Deploy ${{ matrix.app }} to UAT and smoke-test it
         env:
           APP: ${{ matrix.app }}
-        run: bash scripts/ci-apps.sh deploy "${APP}" dev
+        run: bash scripts/ci-apps.sh deploy "${APP}" uat
 
   deploy-prd:
-    needs: [onboarded, deploy-dev]
+    needs: [onboarded, deploy-uat]
     if: github.ref == 'refs/heads/main'
     runs-on: [self-hosted, homelab]
     environment: prd # approval required
