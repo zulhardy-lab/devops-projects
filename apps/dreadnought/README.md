@@ -13,8 +13,8 @@ python3 apps/dreadnought/app/server.py
 
 Open <http://127.0.0.1:8080>. Add `?seed=7` to the address to replay a particular run.
 
-On the author's homelab: **DEV** `http://dreadnought.192.168.0.104.nip.io` and **PRD**
-`http://dreadnought.192.168.0.103.nip.io` (after approval). These addresses work on the home network only.
+On the author's homelab: **UAT** `http://dreadnought.192.168.0.111.nip.io` and **PRD**
+`http://dreadnought.192.168.0.112.nip.io` (after approval). These addresses work on the home network only.
 
 ## Test it
 

@@ -1,4 +1,4 @@
-# scripts/deploy.sh replaces APP_INGRESS_HOST with the DEV or PRD address. Traefik is built into k3s.
+# scripts/deploy.sh replaces APP_INGRESS_HOST with the UAT or PRD address. Traefik is built into k3s.
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:

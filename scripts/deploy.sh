@@ -1,21 +1,21 @@
 #!/usr/bin/env bash
 # deploy.sh APP ENV -> applies apps/APP/k8s/NN-*.yaml (numbered files only, in order) to namespace APP-ENV
-# (ENV = dev or prd), then waits until every Deployment and StatefulSet in it is healthy.
+# (ENV = uat or prd), then waits until every Deployment and StatefulSet in it is healthy.
 #
 # Works with any kubeconfig: yours (admin) or the pipeline's 10-minute deployer token.
 # Placeholders replaced in the manifests:
 #   APP_IMAGE          -> image built for this commit (or the APP_IMAGE environment variable, if set)
-#   APP_INGRESS_HOST   -> prd: APP.192.168.0.103.nip.io (prd01)   dev: APP.192.168.0.104.nip.io (dev01)
+#   APP_INGRESS_HOST   -> uat: APP.192.168.0.111.nip.io (k8s01)   prd: APP.192.168.0.112.nip.io (k8s02)
 #                         (or the APP_INGRESS_HOST environment variable; see scripts/lib/envs.sh)
-#   APP_ENV            -> dev or prd (lets manifests differ per environment if ever needed)
+#   APP_ENV            -> uat or prd (lets manifests differ per environment if ever needed)
 #   APP_NAME           -> the app's folder name (apps/APP), so a copied app needs no renaming in k8s/
 # Optional: SKIP_INGRESS=1 skips files with "ingress" in their name.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 # shellcheck source=scripts/lib/envs.sh
 source scripts/lib/envs.sh
-app="${1:?usage: deploy.sh APP dev|prd}"
-env="${2:?usage: deploy.sh APP dev|prd}"
+app="${1:?usage: deploy.sh APP uat|prd}"
+env="${2:?usage: deploy.sh APP uat|prd}"
 env_check "${env}"
 ns="${app}-${env}"
 dir="apps/${app}/k8s"
@@ -27,7 +27,7 @@ if [ -z "${image}" ] && [ -f "apps/${app}/app/Dockerfile" ]; then
 fi
 host="${APP_INGRESS_HOST:-$(env_host "${app}" "${env}")}"
 
-# The namespace (with its DEV/PRD node rule) is created by onboarding (the homelab repo's scripts/onboard-app.sh,
+# The namespace (labelled with its app and environment) is created by onboarding (the homelab repo's scripts/onboard-app.sh,
 # run by the apps pipeline's "onboarded" job as app-onboarder), never here: the pipeline's deployer can't create or
 # change namespaces, and "kubectl apply" fails if it's missing.
 

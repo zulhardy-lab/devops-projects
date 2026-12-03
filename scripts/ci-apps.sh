@@ -1,16 +1,16 @@
 #!/usr/bin/env bash
-# App pipeline steps that run on the homelab's self-hosted runner (ops01), from .github/workflows/apps.yml.
-# GitHub Actions only. This repo onboards its own apps: for each app it runs the homelab repo's
+# App pipeline steps that run on the homelab's self-hosted runner (master01), from .github/workflows/apps.yml.
+# GitHub Actions only. This repo onboards its own apps: for each app it runs the homelab-V2 repo's
 # scripts/onboard-app.sh (checked out to .homelab/ by apps.yml) as the Kubernetes account app-onboarder, which the
-# homelab limits (RBAC + ValidatingAdmissionPolicy homelab-app-onboarder) to the app's namespaces <app>-dev /
+# homelab limits (RBAC + ValidatingAdmissionPolicy homelab-app-onboarder) to the app's namespaces <app>-uat /
 # <app>-prd, their deployer / app-reader accounts and fixed RoleBindings. The homelab decides what an app gets.
 #
-#   ci-apps.sh onboarded '["app1","app2"]' OUTFILE -> onboards each app (DEV and PRD) and writes the JSON list of
+#   ci-apps.sh onboarded '["app1","app2"]' OUTFILE -> onboards each app (UAT and PRD) and writes the JSON list of
 #                                                   those that were onboarded to OUTFILE; prints a warning for
 #                                                   each one that wasn't (OpenBao role projects-onboard:
 #                                                   10-minute app-onboarder token)
-#   ci-apps.sh deploy APP dev|prd                  -> deploy with that environment's 10-minute deployer token
-#                                                   (OpenBao role dev-deployer / prd-deployer), then smoke-test
+#   ci-apps.sh deploy APP uat|prd                  -> deploy with that environment's 10-minute deployer token
+#                                                   (OpenBao role uat-deployer / prd-deployer), then smoke-test
 #                                                   through the Ingress
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -37,7 +37,7 @@ case "${1:-}" in
     export KUBECONFIG="${work}/onboarder.kubeconfig"
     # Fail closed: app-onboarder must NOT be able to create a namespace outside the app pattern. If it can, the
     # homelab's admission policy isn't enforcing, so don't use this account at all.
-    if kubectl create namespace kube-guard-dev --dry-run=server -o name >/dev/null 2>&1; then
+    if kubectl create namespace kube-guard-uat --dry-run=server -o name >/dev/null 2>&1; then
       echo "Admission guard homelab-app-onboarder is not enforcing. Refusing to onboard." >&2
       exit 1
     fi
@@ -88,5 +88,5 @@ case "${1:-}" in
     fi
     ;;
 
-  *) echo "usage: ci-apps.sh onboarded JSON OUTFILE | deploy APP dev|prd" >&2; exit 1 ;;
+  *) echo "usage: ci-apps.sh onboarded JSON OUTFILE | deploy APP uat|prd" >&2; exit 1 ;;
 esac

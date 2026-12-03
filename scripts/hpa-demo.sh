@@ -11,19 +11,19 @@
 #   scripts/hpa-demo.sh delete       remove the whole demo
 #
 # Optional settings (environment variables):
-#   HPA_DEMO_ENV      dev (default) or prd: which namespace to work in (hpa-demo-dev / hpa-demo-prd)
+#   HPA_DEMO_ENV      uat (default) or prd: which namespace to work in (hpa-demo-uat / hpa-demo-prd)
 # Passed on to scripts/deploy.sh:
 #   APP_IMAGE         image to deploy (default: the image built by this repo's pipeline for the current commit)
-#   APP_INGRESS_HOST  host name for the Ingress (default on the author's homelab: hpa-demo.192.168.0.104.nip.io
-#                     for dev, hpa-demo.192.168.0.103.nip.io for prd; see scripts/lib/envs.sh)
+#   APP_INGRESS_HOST  host name for the Ingress (default on the author's homelab: hpa-demo.192.168.0.111.nip.io
+#                     for uat, hpa-demo.192.168.0.112.nip.io for prd; see scripts/lib/envs.sh)
 #   SKIP_INGRESS=1    don't create the Ingress (for clusters without Traefik, e.g. minikube, kind)
 #
 # On the author's homelab, deploys happen automatically after merge (.github/workflows/apps.yml), once the app is
-# onboarded by that pipeline (with the homelab repo's scripts/onboard-app.sh).
+# onboarded by that pipeline (with the homelab-V2 repo's scripts/onboard-app.sh).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-env="${HPA_DEMO_ENV:-dev}"
+env="${HPA_DEMO_ENV:-uat}"
 ns="hpa-demo-${env}"
 k8s=apps/hpa-demo/k8s
 # busybox:1.37 pinned by digest; same image as the load generator
@@ -31,7 +31,7 @@ busybox="busybox@sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8
 
 case "${1:-}" in
   deploy)
-    # On your own cluster the namespace doesn't exist yet: create it (plain, no DEV/PRD node rule).
+    # On your own cluster the namespace doesn't exist yet: create it (plain, without the app/env labels).
     # On the author's homelab it was created by onboarding and is left as it is.
     kubectl get namespace "${ns}" >/dev/null 2>&1 || kubectl create namespace "${ns}"
     # The dashboard's read-only account. On the author's homelab, onboarding creates it; elsewhere, create it here.
@@ -65,7 +65,7 @@ case "${1:-}" in
   delete)
     if kubectl get namespace "${ns}" -o jsonpath='{.metadata.labels.homelab\.zulhardy/app}' 2>/dev/null | grep -q .; then
       echo "${ns} is onboarded by the apps pipeline. Not deleting it from here." >&2
-      echo "Removing an onboarded app is a manual step: see docs/AUTOMATION.md in the homelab repo." >&2
+      echo "Removing an onboarded app is a manual step: see docs/AUTOMATION.md in the homelab-V2 repo." >&2
       exit 1
     fi
     kubectl delete namespace "${ns}" --ignore-not-found

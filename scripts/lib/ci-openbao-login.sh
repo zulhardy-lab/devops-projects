@@ -1,16 +1,16 @@
 # shellcheck shell=bash
-# Sourced by pipeline scripts running on ops01's runner. Logs in to OpenBao with the job's GitHub OIDC token.
+# Sourced by pipeline scripts running on master01's runner. Logs in to OpenBao with the job's GitHub OIDC token.
 #
 #   require_protected_environment ENV  -> fails unless GitHub environment ENV has required reviewers
 #   openbao_login ROLE                 -> exports BAO_ADDR, BAO_CACERT, BAO_TOKEN (OpenBao session, 10 minutes)
 #   openbao_logout                     -> revokes BAO_TOKEN (call from an EXIT trap)
 #   openbao_k8s_token ROLE NS FILE     -> writes a 10-minute Kubernetes token for ROLE in NS to FILE
 #
-# OpenBao login roles (set up by the homelab repo's scripts/bootstrap-automation.sh), all limited to this repo
+# OpenBao login roles (set up by the homelab-V2 repo's scripts/bootstrap-automation.sh), all limited to this repo
 # (by ID), main, and this repo's .github/workflows/apps.yml:
 #   projects-onboard : no environment     -> app-onboarder tokens only (onboard apps, limited by the homelab's
 #                                           admission policy homelab-app-onboarder)
-#   projects-dev     : environment "dev"  -> DEV deployer tokens only (role dev-deployer)
+#   projects-uat     : environment "uat"  -> UAT deployer tokens only (role uat-deployer)
 #   projects-prd     : environment "prd"  -> PRD deployer tokens only (role prd-deployer; GitHub requires approval first)
 # What an onboarded app gets (namespaces, accounts, permissions) is decided by the homelab repo, not here.
 
@@ -43,7 +43,7 @@ openbao_login() {
   : "${ACTIONS_ID_TOKEN_REQUEST_URL:?Not running in GitHub Actions with id-token: write}"
   : "${ACTIONS_ID_TOKEN_REQUEST_TOKEN:?Not running in GitHub Actions with id-token: write}"
   if ! bao status >/dev/null 2>&1; then
-    echo "OpenBao is sealed or not running on ops01. Check: sudo systemctl status openbao" >&2
+    echo "OpenBao is sealed or not running on master01. Check: sudo systemctl status openbao" >&2
     return 1
   fi
   local jwt

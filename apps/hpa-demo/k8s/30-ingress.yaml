@@ -1,6 +1,6 @@
 # Load balancing from outside: Traefik (built into k3s) receives traffic on port 80 of every VM
 # and forwards it to the Service.
-# scripts/deploy.sh replaces APP_INGRESS_HOST (homelab: hpa-demo.192.168.0.104.nip.io in DEV, .103 in PRD). Traefik is built into k3s.
+# scripts/deploy.sh replaces APP_INGRESS_HOST (homelab: hpa-demo.192.168.0.111.nip.io in UAT, .112 in PRD). Traefik is built into k3s.
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:

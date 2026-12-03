@@ -64,11 +64,11 @@ git commit -m "feat: add my-app"
 git push -u origin feat/my-app
 ```
 
-**10. DEV deploys by itself.** On GitHub open **Actions** → **apps**, wait for `deploy-dev`, then open
-`http://my-app.192.168.0.104.nip.io`.
+**10. UAT deploys by itself.** On GitHub open **Actions** → **apps**, wait for `deploy-uat`, then open
+`http://my-app.192.168.0.111.nip.io`.
 
 **11. PRD waits for you.** In the same run choose **Review deployments**, tick `prd` and approve. Then open
-`http://my-app.192.168.0.103.nip.io`.
+`http://my-app.192.168.0.112.nip.io`.
 
 The addresses work on the home network only. To merge without deploying yet, add a file
 `apps/my-app/deploy.disabled` with a short reason, and delete it when you're ready.

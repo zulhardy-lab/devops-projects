@@ -15,8 +15,8 @@ slider to create load, and watch Kubernetes add and remove pods.
 *On the author's homelab (DEV), a few minutes after a run at 300%: the autoscaler scaled out from 1 to 5 pods
 (CPU 330%), then back in to 2 once the load dropped. The Pod events console shows each step.*
 
-On the author's homelab: **DEV** `http://hpa-demo.192.168.0.104.nip.io` (pods on dev01) and **PRD**
-`http://hpa-demo.192.168.0.103.nip.io` (pods on prd01, after approval).
+On the author's homelab: **UAT** `http://hpa-demo.192.168.0.111.nip.io` (pods on k8s01 and k8s02) and **PRD**
+`http://hpa-demo.192.168.0.112.nip.io` (pods on k8s01 and k8s02, after approval).
 
 ## Contents
 
@@ -51,7 +51,7 @@ On the author's homelab: **DEV** `http://hpa-demo.192.168.0.104.nip.io` (pods on
 | **HPA** (HorizontalPodAutoscaler) | The **autoscaler**: adds pods when they're busy, removes them when they're quiet |
 | **metrics-server** | Measures each pod's CPU and memory, so the autoscaler knows how busy they are |
 | **CPU request, `100m`** | How much CPU each pod asks for: 100 *millicores* = a tenth of one CPU core. "50% CPU" means 50% of that |
-| **Namespace** | A separate area of the cluster. This demo uses `hpa-demo-dev` (or `hpa-demo-prd`) |
+| **Namespace** | A separate area of the cluster. This demo uses `hpa-demo-uat` (or `hpa-demo-prd`) |
 | **ServiceAccount** | An identity for the app's pods. `app-reader` lets the dashboard *read* (never change) its own namespace |
 
 ## The dashboard
@@ -76,8 +76,8 @@ page sends small requests (`/burn`, about 20 ms of CPU each) at the matching rat
 
 | Level | Expect | Why |
 |---|---|---|
-| Off | 1 pod | Nothing to do; the minimum is 1 |
-| 50% | 1 pod | Exactly the target |
+| Off | 2 pods | Nothing to do; the minimum is 2 (one per worker) |
+| 50% | 2 pods | Exactly the target |
 | 100% | about 2 pods | 100 ÷ 50 |
 | 200% | about 4 pods | 200 ÷ 50 |
 | 300% | 5 pods, CPU stays above 50% | 300 ÷ 50 = 6, but the maximum is 5 |
@@ -129,7 +129,7 @@ flowchart LR
 | Something to scale | Deployment of the demo app | [`k8s/10-deployment.yaml`](k8s/10-deployment.yaml) |
 | Load balancing inside the cluster | Service | [`k8s/20-service.yaml`](k8s/20-service.yaml) |
 | Load balancing from outside, and the dashboard's address | Ingress (Traefik, built into k3s) | [`k8s/30-ingress.yaml`](k8s/30-ingress.yaml) |
-| Scale out when busy, scale in when quiet | HorizontalPodAutoscaler: 1 to 5 pods, target 50% CPU | [`k8s/40-hpa.yaml`](k8s/40-hpa.yaml) |
+| Scale out when busy, scale in when quiet | HorizontalPodAutoscaler: 2 to 5 pods, target 50% CPU | [`k8s/40-hpa.yaml`](k8s/40-hpa.yaml) |
 | The dashboard's view of the cluster | ServiceAccount `app-reader` + read-only Role | [`k8s/rbac-app-reader.yaml`](k8s/rbac-app-reader.yaml) (on the homelab: created by onboarding) |
 | Traffic from the command line | Load generator (2 pods sending requests in a loop) | [`k8s/load-generator.yaml`](k8s/load-generator.yaml) |
 
@@ -163,20 +163,20 @@ APP_INGRESS_HOST=hpa-demo.<your-node-ip>.nip.io scripts/hpa-demo.sh deploy
 [nip.io](https://nip.io) turns that name into the IP inside it, so no DNS setup is needed.
 ✅ It ends with `deployment "hpa-demo" successfully rolled out`.
 
-No Traefik (minikube, kind)? Deploy with `SKIP_INGRESS=1`, then `kubectl -n hpa-demo-dev port-forward svc/hpa-demo 8080:80`
+No Traefik (minikube, kind)? Deploy with `SKIP_INGRESS=1`, then `kubectl -n hpa-demo-uat port-forward svc/hpa-demo 8080:80`
 and open `http://localhost:8080`. The dashboard works, but [Inference] port-forward sends everything to **one** pod,
 so you'll see the scaling but not the load balancing ("Answered by" shows one pod).
 
 **2. Open `http://hpa-demo.<your-node-ip>.nip.io`** in your browser.
-✅ The top right says **Live**, the map shows 1 pod, and Pod events lists it.
+✅ The top right says **Live**, the map shows 2 pods (one per worker), and Pod events lists it.
 
 **3. Click 200%** and leave the tab open. Within 1–2 minutes:
-- the pod turns amber (above 50%), the Autoscaler says **Scaling out**, and Pod events shows `scale out 1 → 4 pods`;
+- the pod turns amber (above 50%), the Autoscaler says **Scaling out**, and Pod events shows `scale out 2 → 4 pods`;
 - new pods appear dashed (starting), then turn teal or amber when ready;
 - "Answered by" lists several pods: the Service is spreading your requests.
 
 **4. Click Off.** CPU drops, the Autoscaler says **Waiting to scale in**, and after about a minute Pod events shows
-the extra pods `Terminating`, then `Deleted`. Back to 1 pod.
+the extra pods `Terminating`, then `Deleted`. Back to the minimum of 2 pods.
 
 **5. Try 300%:** it stops at 5 pods and the Autoscaler says **At the maximum**: the limit you set in the HPA.
 
@@ -200,7 +200,7 @@ SKIP_INGRESS=1 scripts/hpa-demo.sh deploy
 scripts/hpa-demo.sh test
 ```
 
-This runs a short-lived pod inside the cluster that sends 10 requests. With 1 pod, every reply has the same name:
+This runs a short-lived pod inside the cluster that sends 10 requests. With 1 pod (a cluster without the 2-pod minimum), every reply has the same name:
 
 ```
 OK from hpa-demo-5676d75f99-s52jt
@@ -233,7 +233,7 @@ scripts/hpa-demo.sh load-stop
 scripts/hpa-demo.sh watch
 ```
 
-✅ CPU drops to near 0%. After about a minute the extra pods show `Terminating`, and it goes back to 1 pod.
+✅ CPU drops to near 0%. After about a minute the extra pods show `Terminating`, and it goes back to the minimum of 2 pods.
 
 **6. Clean up**
 
@@ -241,10 +241,10 @@ scripts/hpa-demo.sh watch
 scripts/hpa-demo.sh delete
 ```
 
-This removes the whole `hpa-demo-dev` namespace and everything in it. (On the author's homelab it refuses:
+This removes the whole `hpa-demo-uat` namespace and everything in it. (On the author's homelab it refuses:
 there the namespace is managed by the pipeline.)
 
-The scripts work in namespace `hpa-demo-dev` by default. Set `HPA_DEMO_ENV=prd` to use `hpa-demo-prd` instead.
+The scripts work in namespace `hpa-demo-uat` by default. Set `HPA_DEMO_ENV=prd` to use `hpa-demo-prd` instead.
 
 ### What the command-line demo looked like
 
@@ -266,7 +266,7 @@ From an earlier version of the homelab (2 nodes, namespace `hpa-demo`, before th
 
 | What | Where | Default |
 |---|---|---|
-| Min / max pods | `minReplicas`, `maxReplicas` in [`k8s/40-hpa.yaml`](k8s/40-hpa.yaml) | 1 / 5 |
+| Min / max pods | `minReplicas`, `maxReplicas` in [`k8s/40-hpa.yaml`](k8s/40-hpa.yaml) | 2 / 5 |
 | CPU target | `averageUtilization` in [`k8s/40-hpa.yaml`](k8s/40-hpa.yaml) | 50% |
 | How fast it scales back in | `stabilizationWindowSeconds` in [`k8s/40-hpa.yaml`](k8s/40-hpa.yaml) | 60s (Kubernetes default is 300s) |
 | CPU each pod asks for | `resources.requests.cpu` in [`k8s/10-deployment.yaml`](k8s/10-deployment.yaml). Change `CPU_REQUEST_MILLICORES` (env var) and `REQUEST_M` in [`app/static/app.js`](app/static/app.js) to match | 100m |
@@ -280,16 +280,16 @@ From an earlier version of the homelab (2 nodes, namespace `hpa-demo`, before th
 | You see | Likely cause | What to do |
 |---|---|---|
 | Dashboard: **No cluster data: Not running in Kubernetes** | The app runs outside a cluster (e.g. `python app.py` on your laptop) | Expected. The load still works; the cluster parts stay empty |
-| Dashboard: **No cluster data: Can't read the Kubernetes API** | The `app-reader` account or its Role is missing | `kubectl -n hpa-demo-dev auth can-i list pods --as=system:serviceaccount:hpa-demo-dev:app-reader` should say `yes`. If not, re-run `scripts/hpa-demo.sh deploy` (own cluster) or the `apps` workflow, which onboards again (homelab) |
-| Dashboard: CPU shows `…`, Average CPU stays empty | metrics-server not installed or still starting | `kubectl top pods -n hpa-demo-dev`. Wait a minute, or install metrics-server |
+| Dashboard: **No cluster data: Can't read the Kubernetes API** | The `app-reader` account or its Role is missing | `kubectl -n hpa-demo-uat auth can-i list pods --as=system:serviceaccount:hpa-demo-uat:app-reader` should say `yes`. If not, re-run `scripts/hpa-demo.sh deploy` (own cluster) or the `apps` workflow, which onboards again (homelab) |
+| Dashboard: CPU shows `…`, Average CPU stays empty | metrics-server not installed or still starting | `kubectl top pods -n hpa-demo-uat`. Wait a minute, or install metrics-server |
 | Dashboard: load is on but nothing scales | The tab is in the background (browsers slow it down), or the level is 50% or less | Keep the tab in front, and pick 100% or more |
 | Dashboard: "Answered by" shows only one pod | You're using `kubectl port-forward`, which goes to one pod | Use the Ingress address to see the load balancing |
-| `TARGETS` shows `<unknown>` | metrics-server not installed or still starting | Check `kubectl top pods -n hpa-demo-dev`. Wait a minute, or install metrics-server |
+| `TARGETS` shows `<unknown>` | metrics-server not installed or still starting | Check `kubectl top pods -n hpa-demo-uat`. Wait a minute, or install metrics-server |
 | Pods stuck in `ImagePullBackOff` | Cluster can't reach `ghcr.io` | Check the nodes have internet access |
-| No pods at all; `kubectl -n hpa-demo-dev get events` shows `serviceaccount "app-reader" not found` | The read-only account wasn't created | Deploy with `scripts/hpa-demo.sh deploy`, which creates it on your own cluster |
+| No pods at all; `kubectl -n hpa-demo-uat get events` shows `serviceaccount "app-reader" not found` | The read-only account wasn't created | Deploy with `scripts/hpa-demo.sh deploy`, which creates it on your own cluster |
 | Pods stay `Terminating` for about 30 seconds | The app doesn't handle the stop signal (SIGTERM), so Kubernetes waits for its 30 s grace period | Harmless in this demo |
 | `scripts/image-tag.sh` says no commit found | The repo was cloned with `--depth 1` | Clone normally (full history), or set `APP_IMAGE` yourself |
-| Pods never go above 1 | Not enough load, or the cluster is out of CPU | Raise the level (or `replicas` in the load generator); check `kubectl describe hpa -n hpa-demo-dev` |
+| Pods never go above 2 | Not enough load, or the cluster is out of CPU | Raise the level (or `replicas` in the load generator); check `kubectl describe hpa -n hpa-demo-uat` |
 
 ## How it's built and deployed (on the author's homelab)
 
@@ -298,10 +298,10 @@ kubeconfig. This section is about how the author's homelab deploys it automatica
 is in this repo's [README](../../README.md#how-a-change-gets-deployed-step-by-step).
 
 **Before every deploy:** the pipeline **onboards** hpa-demo by itself, with the
-[homelab repo](https://github.com/zulhardy-lab/homelab)'s `scripts/onboard-app.sh`. Onboarding creates (or
-re-applies) its namespaces (`hpa-demo-dev`, `hpa-demo-prd`), its deploy accounts, and the dashboard's read-only
+[homelab-V2 repo](https://github.com/zulhardy-lab/homelab-V2)'s `scripts/onboard-app.sh`. Onboarding creates (or
+re-applies) its namespaces (`hpa-demo-uat`, `hpa-demo-prd`), its deploy accounts, and the dashboard's read-only
 `app-reader` account
-([`app-deployer-rbac.yaml.tmpl`](https://github.com/zulhardy-lab/homelab/blob/main/ansible/files/k8s/app-deployer-rbac.yaml.tmpl)).
+([`app-deployer-rbac.yaml.tmpl`](https://github.com/zulhardy-lab/homelab-V2/blob/main/ansible/files/k8s/app-deployer-rbac.yaml.tmpl)).
 
 **Every time a change under `apps/hpa-demo/` is merged:**
 
@@ -311,11 +311,11 @@ re-applies) its namespaces (`hpa-demo-dev`, `hpa-demo-prd`), its deploy accounts
    `ghcr.io/zulhardy-lab/hpa-demo:sha-<last commit that changed apps/hpa-demo/app>`, runs
    [`tests/integration.sh`](tests/integration.sh) against the container (the plain-text reply, the dashboard page,
    `/burn`, `/api/state`, 404s), scans the image, and only then publishes it.
-3. **DEV** (the homelab runner on ops01, no approval): a 10-minute credential that only works in `hpa-demo-dev`,
-   [`scripts/deploy.sh hpa-demo dev`](../../scripts/deploy.sh), a rollout check, then `integration.sh` again against
-   `http://hpa-demo.192.168.0.104.nip.io`. The pods run on dev01.
-4. **PRD** (approval done manually): the same image, a credential that only works in `hpa-demo-prd`, pods on prd01,
-   and a smoke test against `http://hpa-demo.192.168.0.103.nip.io`.
+3. **UAT** (the homelab runner on master01, no approval): a 10-minute credential that only works in `hpa-demo-uat`,
+   [`scripts/deploy.sh hpa-demo uat`](../../scripts/deploy.sh), a rollout check, then `integration.sh` again against
+   `http://hpa-demo.192.168.0.111.nip.io`. The pods run on k8s01 and k8s02.
+4. **PRD** (approval done manually): the same image, a credential that only works in `hpa-demo-prd`, pods on k8s01 and k8s02,
+   and a smoke test against `http://hpa-demo.192.168.0.112.nip.io`.
 
 Only the **numbered** files in `k8s/` are deployed. `load-generator.yaml` and `rbac-app-reader.yaml` aren't: the load
 test stays a manual step, and the read-only account comes from onboarding.
