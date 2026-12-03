@@ -14,11 +14,12 @@ spec:
       labels:
         app: hpa-demo
     spec:
-      # One pod per worker (k8s01 / k8s02): losing a node, or draining one for maintenance, leaves a pod running.
+      # Prefer one pod per worker (k8s01 / k8s02), so losing or draining a node leaves a pod running.
+      # ScheduleAnyway: if a worker is down, the pods still start on the other one instead of staying Pending.
       topologySpreadConstraints:
         - maxSkew: 1
           topologyKey: kubernetes.io/hostname
-          whenUnsatisfiable: DoNotSchedule
+          whenUnsatisfiable: ScheduleAnyway
           labelSelector:
             matchLabels:
               app: hpa-demo
