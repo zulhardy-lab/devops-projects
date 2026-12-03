@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Changed
+
+- Wording only: the platform rule is now "at least 2 pods per app" (no longer "one per node"), matching `homelab-V2`.
+  Comments and docs in `template`, `dreadnought`, `hpa-demo` and the README say "spread across the workers". No
+  manifest behaviour changed; `topologySpreadConstraints` stay as they are.
+
 ### Added
 
 - New app `apps/profile-page`: the Flask profile site (profile, blog, comments, replies, login) imported from the
