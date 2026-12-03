@@ -16,11 +16,15 @@ spec:
       labels:
         app: APP_NAME
     spec:
-      # One pod per worker (k8s01 / k8s02): losing a node, or draining one for maintenance, leaves a pod running.
+      # Keep the pods evenly spread over the workers (k8s01 / k8s02): at least one on each, so losing or draining
+      # a node leaves a pod running, and more can be added later without getting stuck.
+      # nodeTaintsPolicy: Honor leaves out nodes the pod cannot run on (master01 is tainted, and a down worker is
+      # tainted not-ready). Without it master01 counts as an empty node and maxSkew 1 allows only one pod per worker.
       topologySpreadConstraints:
         - maxSkew: 1
           topologyKey: kubernetes.io/hostname
           whenUnsatisfiable: DoNotSchedule
+          nodeTaintsPolicy: Honor
           labelSelector:
             matchLabels:
               app: APP_NAME

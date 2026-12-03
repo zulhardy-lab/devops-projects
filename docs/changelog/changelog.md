@@ -29,6 +29,11 @@
 
 ### Changed
 
+- `template`, `dreadnought` and `hpa-demo` spread pods with `whenUnsatisfiable: DoNotSchedule` and
+  `nodeTaintsPolicy: Honor` (was `ScheduleAnyway`). Purpose: at least one pod on each worker for high availability,
+  and the autoscaler can still add pods, kept even across the workers. Constraints: needs Kubernetes 1.26+ (the
+  cluster runs 1.37).
+
 - Moved to the homelab-V2 platform (hosts master01 / k8s01 / k8s02, Debian 13). The `dev` environment is now `uat`:
   GitHub environment `uat`, workflow job `deploy-uat`, OpenBao login role `projects-uat` and Kubernetes role
   `uat-deployer`, namespaces `<app>-uat`. `apps.yml` now checks out the onboarding script from `zulhardy-lab/homelab-V2`,
@@ -36,8 +41,8 @@
 - Ingress addresses: UAT `<app>.192.168.0.111.nip.io` (k8s01), PRD `<app>.192.168.0.112.nip.io` (k8s02); Traefik answers
   on both workers. Both environments run on both workers: no node pinning (the namespace node-selector no longer exists).
 - `template`, `dreadnought` and `hpa-demo` run at least 2 replicas, one per worker (`topologySpreadConstraints` on
-  `kubernetes.io/hostname`); hpa-demo's autoscaler `minReplicas` is 2. `profile-page` stays at 1 replica (SQLite on a
-  single volume): an exception to the platform rule.
+  `kubernetes.io/hostname`, `ScheduleAnyway`); hpa-demo's autoscaler `minReplicas` is 2. `profile-page` stays at 1 replica (SQLite on a
+  single volume): an exception to the platform rule until a separate database exists.
 - Deploys use the shared OpenBao roles `uat-deployer` / `prd-deployer` instead of per-app `<env>-<app>` roles.
 
 ### Fixed

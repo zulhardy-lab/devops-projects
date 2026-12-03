@@ -12,6 +12,19 @@
 
 ### DevOps
 
+#### hpa-demo's extra pods stay Pending when the autoscaler scales up
+
+- **Problem:** in PRD, hpa-demo had 2 pods Running and 3 Pending (`0/3 nodes are available: 1 node(s) had untolerated
+  taint(s), 2 node(s) didn't match pod topology spread constraints`).
+- **Root cause:** the Deployment had a hard spread rule (`maxSkew: 1`, `DoNotSchedule`) on `kubernetes.io/hostname`.
+  By default the scheduler counts tainted nodes as spread domains, so master01 (control-plane taint, no pods) counted
+  as an empty node. The minimum stayed 0, so `maxSkew: 1` allowed only one pod per worker.
+- **Fix:** keep `DoNotSchedule` and add `nodeTaintsPolicy: Honor` in `hpa-demo`, `template` and `dreadnought`. Only
+  nodes a pod can run on are counted, so pods stay evenly spread over k8s01 and k8s02 (one on each at least) and can
+  scale past 2. A down worker is tainted not-ready, so it is left out too and the survivor still gets the pods.
+- **Regression risk:** low. Needs Kubernetes 1.26+ (cluster runs 1.37). The `ScheduleAnyway` that an earlier commit
+  used would have unblocked scheduling but could put both pods on one worker after a restart.
+
 #### A pull request that removes an app fails the `detect` check
 
 - **Problem:** in the PR checks removing `apps/template-test`, `detect` failed with exit code 1 and no message, so
