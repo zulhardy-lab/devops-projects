@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+
+{% block title %}Login - Zulhardy Rahim's Scratchpad{% endblock %}
+
+{% block content %}
+<main class="login-wrap">
+    <div class="card">
+        <h1>Log in</h1>
+        <p>Log in to leave a comment.</p>
+
+        {% if error %}
+        <div class="notice error" role="alert">{{ error }}</div>
+        <br>
+        {% endif %}
+
+        <form method="POST">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <div class="form-row">
+                <label for="username">Username</label>
+                <input type="text" id="username" name="username" autocomplete="username" required>
+            </div>
+            <div class="form-row">
+                <label for="password">Password</label>
+                <input type="password" id="password" name="password" autocomplete="current-password" required>
+            </div>
+            <button type="submit" class="btn btn-primary btn-block">Log in</button>
+        </form>
+
+        <p class="auth-switch">No account yet? <a href="{{ url_for('register') }}">Sign up</a></p>
+    </div>
+    <a class="back-link" href="{{ url_for('index') }}">&larr; Back to home</a>
+</main>
+{% endblock %}

@@ -1,0 +1,10 @@
+# The SQLite database (posts, comments, users) and the session key live here.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: APP_NAME-data
+spec:
+  accessModes: ["ReadWriteOnce"]
+  resources:
+    requests:
+      storage: 1Gi

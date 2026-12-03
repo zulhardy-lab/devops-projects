@@ -1,0 +1,148 @@
+{% extends "base.html" %}
+
+{% macro avatar(name) %}{% if is_author_name(name) %}<img class="avatar-sm" src="{{ url_for('static', filename='img/myphoto.jpg') }}" alt="">{% else %}<span class="avatar-sm {{ name|avatar_class }}" aria-hidden="true">{{ name[0]|upper if name else '?' }}</span>{% endif %}{% endmacro %}
+
+{% block content %}
+<div class="hero-banner" role="img" aria-label="Mountain lake landscape banner"></div>
+<section class="hero">
+    <div class="inner">
+        <img class="avatar" src="{{ url_for('static', filename='img/myphoto.jpg') }}" alt="Portrait of Zulhardy Rahim">
+        <div class="hero-text">
+            <h1>Zulhardy Rahim</h1>
+            <p class="tagline">Aspiring DevOps Engineer</p>
+            <div class="hero-links">
+                <a href="https://www.linkedin.com/in/zulhardy-rahim/" target="_blank" rel="noopener noreferrer">LinkedIn: zulhardy-rahim</a>
+            </div>
+        </div>
+    </div>
+</section>
+
+<main class="layout">
+    <aside class="stack">
+        <div class="card">
+            <h2>About</h2>
+            <p>A simple Flask web application by <strong>Zulhardy Rahim</strong>.</p>
+            <a class="btn btn-primary btn-block" href="https://www.linkedin.com/in/zulhardy-rahim/" target="_blank" rel="noopener noreferrer">Connect on LinkedIn</a>
+        </div>
+    </aside>
+
+    <div class="stack">
+    <section class="stack" aria-labelledby="posts-heading">
+        <h2 id="posts-heading" class="section-title">Posts</h2>
+
+        {% if is_author() %}
+        <div class="card">
+            <h3 class="card-title">New post</h3>
+            <form action="{{ url_for('create_post') }}" method="POST">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <div class="form-row">
+                    <label for="post-title">Title (optional)</label>
+                    <input type="text" id="post-title" name="title" maxlength="200">
+                </div>
+                <div class="form-row">
+                    <label for="post-contents">Post</label>
+                    <textarea id="post-contents" name="contents" class="post-textarea" maxlength="8000" required></textarea>
+                </div>
+                <div class="form-actions">
+                    <button type="submit" class="btn btn-primary">Publish</button>
+                </div>
+            </form>
+        </div>
+        {% endif %}
+
+        {% for post in posts %}
+        <article class="card post-card" id="post-{{ post.id }}">
+            <div class="post-main">
+                {% if post.title %}<h3 class="post-title">{{ post.title }}</h3>{% endif %}
+                <p class="post-meta">
+                    <time datetime="{{ post.created_at.strftime('%Y-%m-%d') }}">{{ post.created_at.strftime('%d %b %Y') }}</time>
+                    &middot; Zulhardy Rahim <span class="badge">Author</span>
+                    {% if post.updated_at %}&middot; Edited {{ post.updated_at.strftime('%d %b %Y') }}{% endif %}
+                </p>
+                <p class="post-body">{{ post.content }}</p>
+                {% if is_author() %}
+                <p class="post-tools">
+                    <a href="{{ url_for('edit_post', post_id=post.id) }}">Edit</a>
+                    <a class="delete-link" href="{{ url_for('delete_post', post_id=post.id) }}">Delete</a>
+                </p>
+                {% endif %}
+            </div>
+
+            <section class="discussion" aria-label="Comments on this post">
+                <p class="discussion-head">Comments &middot; {{ post.comments|length }}</p>
+
+                <div class="compose">
+                    {% if username %}
+                        {{ avatar(username) }}
+                        <form action="{{ url_for('create_comment', post_id=post.id) }}" method="POST">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                            <label class="visually-hidden" for="comment-{{ post.id }}">Add a comment</label>
+                            <textarea id="comment-{{ post.id }}" name="contents" placeholder="Add a comment&hellip;" rows="1" maxlength="4096" required></textarea>
+                            <div class="compose-actions"><button class="btn btn-primary" type="submit">Post</button></div>
+                        </form>
+                    {% else %}
+                        <span class="avatar-sm bg-grey" aria-hidden="true">?</span>
+                        <a class="login-pill" href="{{ url_for('login') }}">Log in or sign up to add a comment&hellip;</a>
+                    {% endif %}
+                </div>
+
+                <div class="thread">
+                    {% for comment in post.comments %}
+                    <div class="c-item">
+                        {{ avatar(comment.username) }}
+                        <div class="c-body">
+                            <div class="bubble{% if is_author_name(comment.username) %} author{% endif %}">
+                                <p class="who">
+                                    {% if comment.username %}{{ comment.username }}{% else %}Earlier comment{% endif %}
+                                    {% if is_author_name(comment.username) %}<span class="badge">Author</span>{% endif %}
+                                    {% if comment.created_at %}<time datetime="{{ comment.created_at.isoformat() }}" title="{{ comment.created_at.strftime('%d %b %Y %H:%M') }} UTC">&middot; {{ comment.created_at|time_ago }}</time>{% endif %}
+                                </p>
+                                <p class="text">{{ comment.content }}</p>
+                            </div>
+                            <div class="c-actions">
+                                {% if is_author() %}
+                                <details>
+                                    <summary>Reply</summary>
+                                    <form class="reply-box" action="{{ url_for('reply_to_comment', comment_id=comment.id) }}" method="POST">
+                                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                        <label class="visually-hidden" for="reply-{{ comment.id }}">Reply as author</label>
+                                        <textarea id="reply-{{ comment.id }}" name="contents" placeholder="Reply as author&hellip;" rows="1" maxlength="4096" required></textarea>
+                                        <button class="btn" type="submit">Reply</button>
+                                    </form>
+                                </details>
+                                {% endif %}
+                                {% if can_delete(comment) %}
+                                <a class="danger" href="{{ url_for('delete_comment', comment_id=comment.id) }}">Delete</a>
+                                {% endif %}
+                            </div>
+
+                            {% if comment.replies %}
+                            <div class="replies">
+                                {% for reply in comment.replies %}
+                                <div class="c-item">
+                                    <img class="avatar-sm avatar-xs" src="{{ url_for('static', filename='img/myphoto.jpg') }}" alt="">
+                                    <div class="c-body">
+                                        <div class="bubble author">
+                                            <p class="who">Zulhardy Rahim <span class="badge">Author</span>
+                                                {% if reply.created_at %}<time datetime="{{ reply.created_at.isoformat() }}" title="{{ reply.created_at.strftime('%d %b %Y %H:%M') }} UTC">&middot; {{ reply.created_at|time_ago }}</time>{% endif %}
+                                            </p>
+                                            <p class="text">{{ reply.content }}</p>
+                                        </div>
+                                    </div>
+                                </div>
+                                {% endfor %}
+                            </div>
+                            {% endif %}
+                        </div>
+                    </div>
+                    {% endfor %}
+                </div>
+            </section>
+        </article>
+        {% else %}
+        <div class="card empty">No posts yet.</div>
+        {% endfor %}
+    </section>
+    </div>
+</main>
+{% endblock %}
