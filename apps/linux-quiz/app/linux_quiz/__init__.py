@@ -2,7 +2,7 @@
 import logging
 import os
 
-from flask import Flask
+from flask import Flask, current_app
 from sqlalchemy.pool import StaticPool
 from werkzeug.middleware.proxy_fix import ProxyFix
 
@@ -10,6 +10,7 @@ from linux_quiz.config import get_config
 from linux_quiz.extensions import csrf, db, limiter, migrate
 
 log = logging.getLogger(__name__)
+MIGRATIONS_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "migrations")
 
 
 def create_app(config_name: str | None = None) -> Flask:
@@ -23,19 +24,32 @@ def create_app(config_name: str | None = None) -> Flask:
     app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
 
     db.init_app(app)
-    migrate.init_app(app, db)
+    migrate.init_app(app, db, directory=MIGRATIONS_DIR, render_as_batch=True)
     csrf.init_app(app)
     limiter.init_app(app)
 
+    from linux_quiz import cli, models  # noqa: F401  (models register their tables on db.metadata)
     from linux_quiz.blueprints.health import bp as health_bp
 
     app.register_blueprint(health_bp)
+    cli.register(app)
 
-    with app.app_context():
-        if app.config["LTQ_EPHEMERAL_DB"]:
+    app.config["SECRET_KEY"] = app.config["SECRET_KEY_FROM_ENV"]
+    app.before_request(_ensure_secret_key)
+
+    if app.config["LTQ_EPHEMERAL_DB"]:
+        with app.app_context():
             db.create_all()
-        app.config["SECRET_KEY"] = app.config["SECRET_KEY_FROM_ENV"] or "dev-only-replaced-in-task-2"
     return app
+
+
+def _ensure_secret_key() -> None:
+    """Without SECRET_KEY in the environment, every pod uses the key stored in the database. Loaded on the
+    first request rather than at start-up, because `flask ltq prepare` runs before the tables exist."""
+    if not current_app.config.get("SECRET_KEY"):
+        from linux_quiz.services.app_settings import get_or_create_secret_key
+
+        current_app.config["SECRET_KEY"] = get_or_create_secret_key()
 
 
 def _configure_database(app: Flask) -> None:
