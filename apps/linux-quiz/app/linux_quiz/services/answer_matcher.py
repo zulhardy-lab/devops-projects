@@ -16,7 +16,8 @@ _CONTROL_CHARS = re.compile(r"[\x00-\x08\x0a-\x1f\x7f-\x9f]")
 # separates words, so it becomes a space instead of being dropped with the other control characters.
 _QUOTE_MAP = str.maketrans({"’": "'", "‘": "'", "“": '"', "”": '"', "\r": " ", "\n": " "})
 _WHITESPACE = re.compile(r"\s+")
-_LEADING_PROMPT_AND_SUDO = re.compile(r"^(?:[$#] )?(?:sudo )*")
+# A prompt or `sudo` followed by a space or the end: "$", "sudo" and "$ sudo" alone normalise to empty.
+_LEADING_PROMPT_AND_SUDO = re.compile(r"^(?:[$#](?: |$))?(?:sudo(?: |$))*")
 
 
 class AnswerTooLong(ValueError):

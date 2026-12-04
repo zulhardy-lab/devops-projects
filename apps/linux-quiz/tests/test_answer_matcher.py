@@ -161,3 +161,12 @@ def test_unicode_quotes_match_ascii_answer():
 def test_line_break_inside_answer_separates_words():
     assert normalize("free\n-h") == "free -h"
     assert normalize("free\r\n-h") == "free -h"
+
+
+@pytest.mark.parametrize("raw", ["$", "$ ", "#", "sudo", "sudo ", "$ sudo sudo"])
+def test_prompt_or_sudo_alone_is_empty(raw):
+    assert normalize(raw) == ""
+
+
+def test_sudo_prefix_needs_a_word_boundary():
+    assert normalize("sudoku -h") == "sudoku -h"

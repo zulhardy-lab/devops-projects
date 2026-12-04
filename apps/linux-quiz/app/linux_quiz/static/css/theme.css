@@ -249,3 +249,47 @@ a { text-decoration: none; }
 .pct-98 { width: 98%; }
 .pct-99 { width: 99%; }
 .pct-100 { width: 100%; }
+
+/* ---- question page -------------------------------------------------------------------------------- */
+.play-grid { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 24px; align-items: start; }
+.play-main { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.play-side { display: flex; flex-direction: column; gap: 16px; }
+.play-title { font-size: 26px; font-weight: 650; letter-spacing: -.01em; margin: 0; }
+.incident-card { background: var(--ltq-card); border: 1px solid var(--ltq-border); border-radius: var(--ltq-radius); overflow: hidden; }
+.incident-head { display: flex; justify-content: space-between; gap: 12px; padding: 10px 16px; font-size: 12px; color: var(--ltq-muted); background: var(--ltq-surface); border-bottom: 1px solid var(--ltq-border); }
+.incident-body { padding: 16px; line-height: 1.6; }
+.incident-body p:last-child { margin-bottom: 0; }
+.incident-body code { color: var(--ltq-blue); }
+.incident-prompt { font-weight: 600; margin-top: 12px; }
+.host-facts { display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px; margin: 12px 0 0; font-size: 13px; }
+.host-facts dt { color: var(--ltq-muted); font-weight: 400; }
+.host-facts dd { margin: 0; }
+.answer-card { background: var(--ltq-card); border: 1px solid var(--ltq-border); border-radius: var(--ltq-radius); padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+.answer-card.is-busy { opacity: .7; }
+.terminal { display: flex; align-items: center; gap: 10px; background: var(--ltq-bg); border: 1px solid var(--ltq-border); border-radius: 6px; padding: 0 12px; height: 48px; }
+.terminal:focus-within { border-color: var(--ltq-green); }
+.terminal-prompt { color: var(--ltq-green); white-space: nowrap; font-size: 14px; }
+.terminal-input { flex: 1; min-width: 0; background: transparent; border: 0; color: var(--ltq-text); font-size: 15px; outline: none; }
+.terminal-input:disabled { color: var(--ltq-muted); }
+.play-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.play-skip { color: var(--ltq-muted); }
+.play-error { color: var(--ltq-red); font-size: 13px; }
+.hint-row { display: flex; gap: 12px; padding: 10px 12px; border-radius: 6px; background: rgba(245, 185, 66, .08); border: 1px solid rgba(245, 185, 66, .25); margin-top: 8px; }
+.hint-label { color: var(--ltq-amber); font-size: 12px; white-space: nowrap; padding-top: 2px; }
+.wrong-row { padding: 10px 12px; border-radius: 6px; background: rgba(241, 107, 114, .08); border: 1px solid rgba(241, 107, 114, .3); margin-top: 8px; }
+.wrong-row strong { color: var(--ltq-red); }
+.result-card { border-radius: var(--ltq-radius); border: 1px solid var(--ltq-border); background: var(--ltq-surface); padding: 16px; display: flex; flex-direction: column; gap: 14px; margin-top: 8px; }
+.result-solved { border-color: rgba(67, 217, 163, .45); }
+.result-revealed, .result-failed, .result-timed_out { border-color: rgba(241, 107, 114, .4); }
+.result-head { display: flex; justify-content: space-between; align-items: center; }
+.result-title { font-weight: 650; font-size: 17px; }
+.result-solved .result-title, .result-solved .result-xp { color: var(--ltq-green); }
+.result-xp { font-weight: 600; }
+.result-explanation { line-height: 1.6; }
+.result-explanation p:last-child { margin-bottom: 0; }
+.result-explanation code, .answer-chip { color: var(--ltq-blue); }
+.answer-chip { font-size: 12px; padding: 3px 8px; border: 1px solid var(--ltq-border); border-radius: 6px; background: var(--ltq-bg); }
+.side-title { font-size: 13px; font-weight: 600; margin-bottom: 8px; }
+.ladder-row { display: flex; justify-content: space-between; padding: 6px 8px; border-radius: 6px; font-size: 13px; color: var(--ltq-muted); }
+.ladder-row.current { background: var(--ltq-bg); color: var(--ltq-green); font-weight: 600; box-shadow: inset 0 0 0 1px var(--ltq-border); }
+@media (max-width: 991.98px) { .play-grid { grid-template-columns: minmax(0, 1fr); } }

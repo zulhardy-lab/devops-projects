@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% from "components/macros.html" import badge, progress_bar %}
+{% set active_nav = "incident" if mode == "incident" else "study" %}
+{% set mode_name = "Incident Mode" if mode == "incident" else "Study Mode" %}
+{% block title %}{{ question.title }}{% endblock %}
+{% block breadcrumb %}{{ mode_name }} / {{ question.category.name }} / <span class="current">{{ question.title }}</span>{% endblock %}
+{% block content %}
+<div class="play-grid">
+  <div class="play-main">
+    <div class="d-flex flex-wrap gap-2">
+      {{ badge(mode_name, "red" if mode == "incident" else "blue") }}
+      {{ badge(question.category.name, "purple") }}
+      {{ badge(question.difficulty.capitalize(), difficulty_tone) }}
+    </div>
+    <h1 class="play-title">{{ question.title }}</h1>
+
+    <section class="incident-card" aria-label="Incident">
+      <div class="incident-head mono">
+        <span>INCIDENT · {{ host }}{% if question.environment.get("os") %} · {{ question.environment["os"] }}{% endif %}</span>
+        <span>{{ question.severity }}</span>
+      </div>
+      <div class="incident-body">
+        {{ question.incident_md | safe }}
+        {% if question.environment %}
+        <dl class="host-facts">
+          {% for key, value in question.environment.items() %}<dt>{{ key }}</dt><dd class="mono">{{ value }}</dd>{% endfor %}
+        </dl>
+        {% endif %}
+        <p class="incident-prompt">{{ question.prompt }}</p>
+      </div>
+    </section>
+
+    <form id="ltq-form" class="answer-card" method="post" action="{{ url_for('play.submit', slug=question.slug) }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="attempt_id" value="{{ attempt.id }}">
+      <label for="answer" class="metric-label">Your command</label>
+      <div class="terminal">
+        <span class="terminal-prompt mono">root@{{ host }}:~#</span>
+        <input id="answer" name="answer" class="terminal-input mono" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="200" placeholder="type a command…"{% if not is_open %} disabled{% endif %}{% if is_open %} autofocus{% endif %}>
+      </div>
+      <div id="ltq-live">{% include "play/_feedback.html" %}</div>
+    </form>
+  </div>
+
+  <aside class="play-side">
+    <section class="card-ltq">
+      <h2 class="side-title">XP for this question</h2>
+      <div class="metric-label mb-2">{{ multipliers }}</div>
+      {% for label, xp, current in ladder %}
+      <div class="ladder-row{% if current %} current{% endif %}"><span>{{ label }}</span><span class="mono">{{ xp }}</span></div>
+      {% endfor %}
+    </section>
+    {% if mode == "study" %}
+    <section class="card-ltq">
+      <h2 class="side-title">How Study Mode works</h2>
+      <p class="text-muted-ltq mb-0">Up to 3 hints, unlimited retries, and the explanation is always shown at the end. Each hint lowers the XP you can earn. Your total counts your best result on each question.</p>
+    </section>
+    {% endif %}
+    <section class="card-ltq">
+      <h2 class="side-title">{{ question.category.name }} · your progress</h2>
+      {% set pct = (100 * category_solved / category_total) if category_total else 0 %}
+      <div class="d-flex justify-content-between metric-label mb-2"><span>{{ category_solved }} of {{ category_total }} solved</span><span class="mono">{{ pct | round | int }}%</span></div>
+      {{ progress_bar(pct, "purple", question.category.name ~ " progress") }}
+    </section>
+  </aside>
+</div>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='js/play.js') }}" defer></script>{% endblock %}
