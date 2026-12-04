@@ -7,6 +7,9 @@
   <button type="submit" class="btn btn-ltq-outline" formaction="{{ url_for('play.hint', slug=question.slug) }}"{% if not hints_left %} disabled{% endif %}>{{ hint_label }}</button>
   <button type="submit" class="btn btn-ltq-outline" formaction="{{ url_for('play.reveal', slug=question.slug) }}">Show answer (25 XP)</button>
   <button type="submit" class="btn btn-link play-skip" formaction="{{ url_for('play.skip', slug=question.slug) }}">Skip</button>
+  {% else %}
+  <button type="submit" class="btn btn-ltq-danger" formaction="{{ url_for('play.escalate', slug=question.slug) }}">Escalate (give up, 0 XP)</button>
+  {% if attempt.wrong_submissions %}<span class="metric-label mono">{{ attempt.wrong_submissions }} wrong</span>{% endif %}
   {% endif %}
   <span class="metric-label">Enter submits · case and extra spaces don't matter</span>
 </div>
@@ -17,7 +20,7 @@
 {% endfor %}
 
 {% if last_wrong %}
-<div class="wrong-row" role="status"><strong>Not quite.</strong> <span class="mono">{{ last_wrong }}</span> isn't the step we're after. Try again{% if mode == "study" %}: Study Mode has no penalty for retries{% endif %}.</div>
+<div class="wrong-row" role="status"><strong>Not quite.</strong> <span class="mono">{{ last_wrong }}</span> isn't the step we're after. {% if mode == "study" %}Try again: Study Mode has no penalty for retries.{% else %}The clock is still running.{% endif %}</div>
 {% endif %}
 
 {% if not is_open %}
@@ -26,6 +29,9 @@
     <span class="result-title">{{ result_title }}</span>
     <span class="mono result-xp">+{{ attempt.points }} XP</span>
   </div>
+  {% if mode == "incident" and time_used %}
+  <div class="metric-label">Time used {{ time_used }} · no hints in Incident Mode</div>
+  {% endif %}
   {% if attempt.score_delta != attempt.points %}
   <div class="metric-label">Added to your total: +{{ attempt.score_delta }} XP. Your score counts your best result on each question.</div>
   {% endif %}
@@ -41,7 +47,7 @@
   </div>
   {% endif %}
   <div class="d-flex flex-wrap gap-2">
-    <a class="btn btn-ltq-outline" href="{{ url_for('play.question', slug=question.slug, mode=mode) }}">Try it again</a>
+    <a class="btn btn-ltq-outline" href="{{ url_for('play.question', slug=question.slug, mode=mode) }}">{% if mode == "incident" %}Restart incident{% else %}Try it again{% endif %}</a>
     <a class="btn btn-ltq-primary" href="/{{ mode }}">Next question →</a>
   </div>
 </section>

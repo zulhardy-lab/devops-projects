@@ -293,3 +293,9 @@ a { text-decoration: none; }
 .ladder-row { display: flex; justify-content: space-between; padding: 6px 8px; border-radius: 6px; font-size: 13px; color: var(--ltq-muted); }
 .ladder-row.current { background: var(--ltq-bg); color: var(--ltq-green); font-weight: 600; box-shadow: inset 0 0 0 1px var(--ltq-border); }
 @media (max-width: 991.98px) { .play-grid { grid-template-columns: minmax(0, 1fr); } }
+
+/* ---- incident mode -------------------------------------------------------------------------------- */
+.incident-bar { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; background: rgba(241, 107, 114, .06); border: 1px solid rgba(241, 107, 114, .3); border-radius: var(--ltq-radius); padding: 10px 16px; }
+.incident-clock { font-size: 22px; font-weight: 600; color: var(--ltq-text); min-width: 5ch; text-align: right; }
+.incident-clock.is-low { color: var(--ltq-amber); }
+.incident-clock.is-over { color: var(--ltq-red); }

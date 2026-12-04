@@ -98,7 +98,19 @@ def request_hint(attempt: Attempt) -> str:
     return attempt.question.hints()[attempt.hints_used - 1]
 
 
+def expire_if_due(attempt: Attempt, now: datetime) -> bool:
+    """Close an open incident attempt whose deadline has passed as timed_out. The server's clock decides; the
+    countdown in the browser is display only. Returns True if it closed the attempt now."""
+    if attempt.mode != "incident" or attempt.status != "open" or attempt.deadline_at is None:
+        return False
+    if now <= _aware(attempt.deadline_at):
+        return False
+    finish(attempt, "timed_out", now)
+    return True
+
+
 def submit(attempt: Attempt, raw: str, now: datetime) -> SubmitResult:
+    expire_if_due(attempt, now)
     if attempt.status != "open":
         return _stored(attempt)
     if not normalize(raw):  # raises AnswerTooLong for over-long input
@@ -129,6 +141,15 @@ def skip(attempt: Attempt, now: datetime) -> SubmitResult:
         raise NotAllowedInMode()
     if attempt.status == "open":
         finish(attempt, "skipped" if attempt.wrong_submissions == 0 else "failed", now)
+    return _stored(attempt)
+
+
+def escalate(attempt: Attempt, now: datetime) -> SubmitResult:
+    """Give up on an incident: failed, 0 XP."""
+    if attempt.mode != "incident":
+        raise NotAllowedInMode()
+    if not expire_if_due(attempt, now) and attempt.status == "open":
+        finish(attempt, "failed", now)
     return _stored(attempt)
 
 

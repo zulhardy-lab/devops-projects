@@ -31,6 +31,12 @@ def _question_or_404(slug: str) -> Question:
 
 
 def _attempt_or_404(question: Question) -> Attempt:
+    attempt = _posted_attempt(question)
+    play.expire_if_due(attempt, utcnow())
+    return attempt
+
+
+def _posted_attempt(question: Question) -> Attempt:
     """The posted attempt, if it belongs to this visitor and this question. A visitor with no users row has
     no attempts, so nothing is created here."""
     visitor = g.get("visitor")
@@ -67,6 +73,7 @@ def question(slug: str):
         return render_template("message.html", title="Try again shortly",
                                text="Too many new visitors from your network right now. Try again in a few "
                                     "minutes."), 429
+    now = utcnow()
     attempt = None
     shown = request.args.get("attempt", type=int)
     if shown is not None:
@@ -74,7 +81,14 @@ def question(slug: str):
         if attempt is not None and attempt.question_id != q.id:
             attempt = None
     if attempt is None:
-        attempt = play.start(user, q, mode, utcnow())
+        # An incident whose deadline passed while the learner was away shows as timed out, not restarted.
+        current = progress_repo.open_attempt(user.id, q.id, mode)
+        if current is not None and play.expire_if_due(current, now):
+            attempt = current
+    if attempt is None:
+        attempt = play.start(user, q, mode, now)
+    else:
+        play.expire_if_due(attempt, now)
     return render_template("play/question.html", **attempt_view(q, attempt))
 
 
@@ -127,4 +141,15 @@ def skip(slug: str):
         result = play.skip(attempt, utcnow())
     except play.NotAllowedInMode:
         return _error(403, "Skip is not available in Incident Mode.")
+    return _respond(q, attempt, correct=result.correct)
+
+
+@bp.post("/<slug>/escalate")
+def escalate(slug: str):
+    q = _question_or_404(slug)
+    attempt = _attempt_or_404(q)
+    try:
+        result = play.escalate(attempt, utcnow())
+    except play.NotAllowedInMode:
+        return _error(403, "Escalate is only for Incident Mode.")
     return _respond(q, attempt, correct=result.correct)

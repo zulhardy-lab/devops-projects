@@ -5,6 +5,18 @@
 {% block title %}{{ question.title }}{% endblock %}
 {% block breadcrumb %}{{ mode_name }} / {{ question.category.name }} / <span class="current">{{ question.title }}</span>{% endblock %}
 {% block content %}
+{% if mode == "incident" %}
+<div class="incident-bar">
+  <div class="d-flex align-items-center gap-2">
+    {{ badge(question.severity, "red") }}
+    <span class="mono text-muted-ltq">{{ incident_ref }} · on-call: you</span>
+  </div>
+  <div class="d-flex align-items-center gap-2">
+    <span class="metric-label">Time left</span>
+    <span class="incident-clock mono{% if not is_open %} is-over{% endif %}" role="timer" aria-live="off"{% if is_open %} data-deadline="{{ deadline_iso }}" data-now="{{ now_iso }}"{% endif %}>{{ time_left }}</span>
+  </div>
+</div>
+{% endif %}
 <div class="play-grid">
   <div class="play-main">
     <div class="d-flex flex-wrap gap-2">
@@ -43,6 +55,20 @@
   </div>
 
   <aside class="play-side">
+    {% if mode == "incident" %}
+    <section class="card-ltq">
+      <h2 class="side-title">Incident rules</h2>
+      <div class="ladder-row"><span>Time limit</span><span class="mono">{{ time_limit }}</span></div>
+      <div class="ladder-row"><span>Hints</span><span class="mono">Disabled</span></div>
+      <div class="ladder-row"><span>Multiplier</span><span class="mono">×{{ question_difficulty_mult }} · ×1.5</span></div>
+      <div class="ladder-row current"><span>Solve in time</span><span class="mono">{{ incident_payout }} XP</span></div>
+      <div class="ladder-row"><span>Time out or escalate</span><span class="mono">0 XP</span></div>
+    </section>
+    <section class="card-ltq">
+      <h2 class="side-title">Simulated incident</h2>
+      <p class="text-muted-ltq mb-0">Nothing here touches a real system. The clock runs on the server: leaving the page doesn't stop it, and an answer after the deadline scores 0.</p>
+    </section>
+    {% else %}
     <section class="card-ltq">
       <h2 class="side-title">XP for this question</h2>
       <div class="metric-label mb-2">{{ multipliers }}</div>
@@ -50,6 +76,7 @@
       <div class="ladder-row{% if current %} current{% endif %}"><span>{{ label }}</span><span class="mono">{{ xp }}</span></div>
       {% endfor %}
     </section>
+    {% endif %}
     {% if mode == "study" %}
     <section class="card-ltq">
       <h2 class="side-title">How Study Mode works</h2>
@@ -65,4 +92,7 @@
   </aside>
 </div>
 {% endblock %}
-{% block scripts %}<script src="{{ url_for('static', filename='js/play.js') }}" defer></script>{% endblock %}
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/play.js') }}" defer></script>
+{% if mode == "incident" %}<script src="{{ url_for('static', filename='js/timer.js') }}" defer></script>{% endif %}
+{% endblock %}
