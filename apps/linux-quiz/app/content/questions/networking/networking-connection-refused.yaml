@@ -1,0 +1,49 @@
+slug: networking-connection-refused
+title: Connection refused on port 8080
+category: networking
+difficulty: beginner
+severity: SEV-3
+environment:
+  host: svc-05
+  os: Ubuntu 24.04
+  role: internal inventory API
+  port: 8080/tcp
+  last change: new release deployed 30 minutes ago
+incident: |
+  Thirty minutes ago a new release of the inventory API was deployed to `svc-05`. Since then, other
+  services calling `http://svc-05:8080` get "connection refused" immediately; there is no timeout. You can
+  SSH to the host, ping works, and the firewall rules have not changed. The release notes mention that the
+  service's configuration file was restructured.
+prompt: What do you run first on svc-05 to check whether anything is listening on port 8080?
+accepted:
+  - exact: ss -tlnp
+  - exact: ss -ltnp
+  - exact: netstat -tlnp
+  - regex: '^ss -(?=[tlnpu4]*t)(?=[tlnpu4]*l)[tlnpu4]+(?: ?\| ?grep (?:-w )?[''"]?:?8080[''"]?| [''"]?\(? ?sport = :8080 ?\)?[''"]?)?$'
+    display: ss -tlnp | grep 8080
+  - regex: '^netstat -(?=[tlnpu]*t)(?=[tlnpu]*l)[tlnpu]+(?: ?\| ?grep (?:-w )?[''"]?:?8080[''"]?)?$'
+    display: netstat -tlnp | grep 8080
+  - regex: '^lsof(?: -[np]+)* -[np]*i ?(?:tcp)?:8080(?: -s ?tcp:listen)?(?: -[np]+)*$'
+    display: lsof -i :8080
+hints:
+  - '"Connection refused" with no delay usually means the host answered but no program is bound to that port.'
+  - Use the modern socket statistics tool to list listening TCP sockets.
+  - Ask the socket statistics command for TCP, listening, numeric output and the owning process, then look for 8080.
+explanation: |
+  `ss -tlnp` lists **t**CP sockets that are **l**istening, with **n**umeric addresses and ports, and the
+  **p**rocess that owns each one (`-p` needs root, hence `sudo`). `netstat -tlnp` is the older equivalent.
+
+  What to look for:
+
+  - No line with `:8080`: nothing is listening, so the refusal is expected. The new release probably failed
+    to start, or now listens on a different port after the configuration change.
+  - `127.0.0.1:8080` instead of `0.0.0.0:8080` or `*:8080`: the service is up but only reachable from the
+    host itself. Fix its bind address.
+  - The process name and PID: confirm it really is the inventory API.
+
+  Next, check the service with `systemctl status` and its logs, look at the listen settings in the new
+  configuration file, and test locally with `curl -v http://127.0.0.1:8080/` before testing from another host.
+follow_up:
+  - Connection refused versus connection timed out
+  - Bind addresses and 0.0.0.0
+  - Reading ss output

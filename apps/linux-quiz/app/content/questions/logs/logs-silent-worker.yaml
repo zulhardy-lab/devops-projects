@@ -1,0 +1,45 @@
+slug: logs-silent-worker
+title: The report worker is running but does nothing
+category: logs
+difficulty: beginner
+severity: SEV-3
+environment:
+  host: jobs-02
+  os: Ubuntu 24.04
+  role: background job runner
+  unit: report-worker.service
+  last change: config file edited yesterday
+incident: |
+  The finance team says the nightly PDF reports did not arrive this morning. On `jobs-02`, the
+  `report-worker` systemd service is shown as **active (running)** and its process has been up since
+  yesterday afternoon, when someone edited its configuration file. The worker writes no log file of its
+  own: it prints to standard output, which systemd sends to the journal. The queue it reads from is
+  filling up, and every other service on the host is behaving normally.
+prompt: What do you run first to read the recent log messages of the report-worker service?
+accepted:
+  - exact: journalctl -u report-worker
+  - exact: journalctl -u report-worker.service
+  - exact: journalctl -xeu report-worker
+  - regex: '^journalctl(?: (?:-[xefbr]+|-n ?\d+|--lines[= ]\d+|--no-pager|--follow|--boot|--since[= ](?:"[^"]*"|''[^'']*''|\S+)|-p ?[a-z0-9]+|--priority[= ][a-z0-9]+))* (?:-[xefbr]*u ?|--unit[= ])report-worker(?:\.service)?(?: (?:-[xefbr]+|-n ?\d+|--lines[= ]\d+|--no-pager|--follow|--boot|--since[= ](?:"[^"]*"|''[^'']*''|\S+)|-p ?[a-z0-9]+|--priority[= ][a-z0-9]+))*$'
+    display: journalctl -u report-worker --since today
+hints:
+  - The service does not write a log file; think about where systemd keeps the output of the services it runs.
+  - The journal has its own reader command, and it can filter by systemd unit.
+  - Use the journal reader with the option that selects a single unit, followed by the service name.
+explanation: |
+  `journalctl -u report-worker` shows only the messages from that one systemd unit, oldest first. Add
+  `-e` to jump to the end, `-f` to follow new lines live, or `--since "1 hour ago"` to narrow the window.
+
+  What to look for:
+
+  - Errors or tracebacks that start right after yesterday's configuration change (for example a wrong
+    queue name, a failed login to the database, or "permission denied" on the output folder).
+  - Repeated warnings such as retries or timeouts: the process can stay "running" while every job fails.
+  - Silence: if nothing was logged since the restart, the worker may be connected to the wrong queue.
+
+  Next, compare the configuration with the previous version, fix it, and restart with
+  `systemctl restart report-worker`, then follow the log with `journalctl -fu report-worker` while a job runs.
+follow_up:
+  - Filtering the journal by time and priority
+  - Keeping the journal across reboots
+  - Where services send standard output under systemd

@@ -1,0 +1,49 @@
+slug: kubernetes-pod-pending
+title: A new pod is stuck in Pending
+category: kubernetes
+difficulty: beginner
+severity: SEV-3
+environment:
+  cluster: k8s-prod-1 (3 worker nodes)
+  namespace: analytics
+  workload: deployment report-generator
+  kubectl context default namespace: default
+  last change: memory request raised to 6Gi
+incident: |
+  The data team raised the memory request of the `report-generator` deployment in namespace `analytics`
+  from 2Gi to 6Gi and applied the change. The old pod was replaced, but
+  `kubectl get pods -n analytics` shows the new pod `report-generator-5c8d7b9f4-tq2lm` stuck in
+  **Pending** for ten minutes, with zero restarts. Other workloads in the cluster are running normally,
+  and the three worker nodes report Ready.
+prompt: What do you run next to find out why report-generator-5c8d7b9f4-tq2lm is still Pending?
+accepted:
+  - exact: kubectl describe pod report-generator-5c8d7b9f4-tq2lm -n analytics
+  - exact: kubectl -n analytics describe pod report-generator-5c8d7b9f4-tq2lm
+  - regex: '^(?=.*(?:-n ?|--namespace[= ])analytics)kubectl(?: (?:-n ?|--namespace[= ])analytics)? describe(?: (?:-n ?|--namespace[= ])analytics)? (?:pods?|po)(?:[ /]report-generator-5c8d7b9f4-tq2lm)?(?: (?:-n ?|--namespace[= ])analytics)?$'
+    display: kubectl describe pod/report-generator-5c8d7b9f4-tq2lm -n analytics
+  - regex: '^(?=.*(?:-n ?|--namespace[= ])analytics)kubectl(?: (?:-n ?|--namespace[= ])analytics)? get(?: (?:-n ?|--namespace[= ])analytics)? (?:events?|ev)(?: (?:-n ?|--namespace[= ])analytics| --sort-by[= ][''"]?\.?(?:lasttimestamp|metadata\.creationtimestamp)[''"]?| --field-selector[= ]\S+| -w| --watch)*$'
+    display: kubectl get events -n analytics --sort-by=.lastTimestamp
+  - regex: '^(?=.*(?:-n ?|--namespace[= ])analytics)kubectl(?: (?:-n ?|--namespace[= ])analytics)? events(?: (?:-n ?|--namespace[= ])analytics| --for[= ]\S+| -w| --watch)*$'
+    display: kubectl events -n analytics --for pod/report-generator-5c8d7b9f4-tq2lm
+hints:
+  - A Pending pod has not started any container yet, so there are no container logs to read; the scheduler's reasons are recorded elsewhere.
+  - Kubernetes records scheduling failures as events attached to the pod.
+  - Use the kubectl verb that prints a pod's full details and its events, and remember the namespace.
+explanation: |
+  `kubectl describe pod report-generator-5c8d7b9f4-tq2lm -n analytics` prints the pod's spec, status and,
+  at the bottom, its **Events**. For a Pending pod, the scheduler explains there why it could not place it.
+  `kubectl logs` will not help: no container has started, so there are no logs.
+
+  What to look for in Events:
+
+  - `FailedScheduling ... 0/3 nodes are available: 3 Insufficient memory`: no node has 6Gi of
+    unrequested memory left, which matches the change that was just made.
+  - Other common reasons: an unbound PersistentVolumeClaim, a node selector or affinity that no node
+    matches, or a taint the pod does not tolerate.
+
+  Next, compare the request with what the nodes can offer (`kubectl describe nodes`, the "Allocated
+  resources" section). Then lower the request to something that fits, free capacity, or add a larger node.
+follow_up:
+  - How the scheduler uses resource requests
+  - Reading FailedScheduling messages
+  - Requests versus limits

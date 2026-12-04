@@ -1,0 +1,49 @@
+slug: cpu-api-pegged
+title: All CPUs at 100% on the API server
+category: cpu
+difficulty: beginner
+severity: SEV-2
+environment:
+  host: api-04
+  os: Ubuntu 24.04
+  cpus: 4
+  role: REST API (Java) and log shipper
+  last change: log shipper upgraded this morning
+incident: |
+  An alert fired on `api-04`: CPU usage has been at 100% on all four cores for twenty minutes, and the
+  load average is above 12. API response times have tripled. Memory and disk graphs look normal, and the
+  CPU time is almost all user time, not I/O wait. The only change today was an upgrade of the log shipper
+  agent this morning. You are logged in over SSH and the shell is still responsive.
+prompt: What do you run first to see which processes are using the most CPU?
+accepted:
+  - exact: top
+  - exact: htop
+  - regex: '^top(?: (?:-c|-i|-1|-b|-n ?\d+|-bn ?\d+|-d ?[\d.]+|-o ?%?cpu))*$'
+    display: top -c
+  - regex: '^htop(?: (?:-s ?percent_cpu|--sort-key[= ]percent_cpu|-t|--tree|-d ?\d+))*$'
+    display: htop -s percent_cpu
+  - regex: '^ps (?:aux|-ef|-e -o [a-z0-9%,]+|-eo [a-z0-9%,]+|aux -o [a-z0-9%,]+) --sort[= ]-(?:%cpu|pcpu)(?: ?\| ?head(?: -n ?\d+| -\d+)?)?$'
+    display: ps aux --sort=-%cpu | head
+  - regex: '^ps aux ?\| ?sort (?:-nrk ?3|-rnk ?3|-k ?3 -nr|-k ?3 -rn|-nr -k ?3|-rn -k ?3)(?: ?\| ?head(?: -n ?\d+| -\d+)?)?$'
+    display: ps aux | sort -nrk 3 | head
+hints:
+  - You need a live, per-process view of CPU use, not just the load average.
+  - The classic interactive process viewer sorts by CPU usage by default.
+  - Run the three-letter interactive process monitor that every Linux system ships with.
+explanation: |
+  `top` refreshes every few seconds and lists processes sorted by CPU usage, with the busiest at the top.
+  Press `1` to see each core separately and `c` to show full command lines. `htop` shows the same with
+  colours, and `ps aux --sort=-%cpu | head` gives a one-off snapshot you can paste into the incident channel.
+
+  What to look for:
+
+  - A single process at around 100% per core (for example 390% on four cores): one program is burning the
+    whole machine. Check whether it is the API itself or the freshly upgraded log shipper.
+  - The `us` / `sy` / `wa` values in the header: high `us` confirms user-space work, as the alert said.
+
+  Next, confirm when the process started with `ps -o pid,lstart,cmd -p <pid>`, read its logs, and if it is
+  the log shipper, roll back the upgrade or restart it. Lowering its priority with `renice` buys time.
+follow_up:
+  - Load average versus CPU usage
+  - Reading the top summary header
+  - Using renice to protect important services

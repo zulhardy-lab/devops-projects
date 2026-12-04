@@ -1,0 +1,44 @@
+slug: disk-no-space-left
+title: "Deploy fails: No space left on device"
+category: disk
+difficulty: beginner
+severity: SEV-2
+environment:
+  host: app-02
+  os: RHEL 9
+  role: application server
+  filesystems: /, /var and /home on separate volumes
+  last change: debug logging enabled two days ago
+incident: |
+  A routine deployment to `app-02` failed while unpacking the new release under `/var/www` with the error
+  "No space left on device". The running application is now writing errors because it cannot create
+  temporary files. The host has separate volumes for `/`, `/var` and `/home`. Two days ago a developer
+  turned on debug logging to chase a bug and nobody turned it off. SSH logins still work.
+prompt: What do you run first to confirm which filesystem is full?
+accepted:
+  - exact: df -h
+  - exact: df
+  - regex: '^df(?: (?:-[ahiklmptx]+|--human-readable|--inodes|--total|--print-type|-x ?\S+|--exclude-type[= ]\S+))*(?: /\S*)*$'
+    display: df -h /var
+hints:
+  - Before hunting for big files, find out which mount point has run out of room.
+  - There is a short command that reports used and free space for every mounted filesystem.
+  - Run the "disk free" command with the flag for human-readable sizes.
+explanation: |
+  `df -h` lists every mounted filesystem with its size, used and available space and **Use%**, in
+  human-readable units. With `/`, `/var` and `/home` on separate volumes, it tells you at a glance which
+  one is full, so you know where to look.
+
+  What to look for:
+
+  - A filesystem at or near 100% in the **Use%** column, here most likely `/var`, where the logs live.
+  - If no filesystem is full but you still get "No space left on device", run `df -i`: the filesystem may
+    have run out of **inodes** (too many small files) rather than bytes.
+
+  Next, find what is using the space on that filesystem with `du -xh /var --max-depth=2 | sort -h | tail`,
+  then turn debug logging off, rotate or compress the large logs, and check with `lsof +L1` that no process
+  still holds a deleted log file open.
+follow_up:
+  - Finding large directories with du
+  - Running out of inodes
+  - Deleted files still held open by a process

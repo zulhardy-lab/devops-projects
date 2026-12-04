@@ -40,6 +40,7 @@ def create_app(config_name: str | None = None) -> Flask:
     if app.config["LTQ_EPHEMERAL_DB"]:
         with app.app_context():
             db.create_all()
+            cli.run_content_sync(cli.load_content())
     return app
 
 

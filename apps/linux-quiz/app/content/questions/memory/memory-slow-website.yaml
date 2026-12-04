@@ -1,0 +1,52 @@
+slug: memory-slow-website
+title: The website is extremely slow
+category: memory
+difficulty: beginner
+severity: SEV-3
+environment:
+  host: web-01
+  os: Ubuntu 24.04
+  role: nginx + PHP-FPM + MySQL on one VM
+  ram: 4 GB, 2 GB swap
+  last change: none in 48 h
+time_limit: 600
+incident: |
+  Users report long page load times on the company shop: pages that normally render in under a second
+  now take 15 to 30 seconds, and some requests time out. `web-01` runs nginx, PHP-FPM and MySQL on a
+  single 4 GB virtual machine. Monitoring shows the load average climbing while CPU usage is mostly
+  `wa` (waiting on I/O) rather than user time, and the disk graph is busy even though traffic is normal.
+  Nothing has been deployed for two days. SSH access still works, but every command feels sluggish.
+prompt: What command would you run first to find out whether memory pressure is causing this?
+accepted:
+  - exact: free -h
+  - exact: free -m
+  - exact: cat /proc/meminfo
+  - regex: '^free(?: (?:-[bkmgthw]+|--human|--mega|--giga|--wide|-s ?\d+))*$'
+    display: free -h -w
+  - regex: '^vmstat( \d+){0,2}$'
+    display: vmstat 1
+  - regex: '^h?top$'
+    display: top
+hints:
+  - "Start with the big picture: how much RAM is left, and is swap being used?"
+  - There is a classic one-word command that summarises memory and swap.
+  - Run free with a flag that prints human-readable sizes.
+explanation: |
+  `free -h` prints total, used and **available** memory plus swap usage in human-readable units, in one
+  line each. It is the quickest way to confirm or rule out memory pressure.
+
+  What to look for:
+
+  - **available** close to zero: the kernel has little left for page cache and new allocations.
+  - **Swap used** in the hundreds of megabytes or more, on a host that normally swaps nothing: pages are
+    being pushed to disk, which matches the high I/O wait and the busy disk.
+  - Ignore a low **free** column on its own; Linux uses spare RAM as cache, which is reclaimed on demand.
+
+  If memory is short, run `vmstat 1` and watch the `si`/`so` columns: steady non-zero values mean the host
+  is actively swapping. Then find the biggest consumers with `ps aux --sort=-%mem | head` or `top`
+  (press `M`), and check `journalctl -k` for out-of-memory kills. Typical fixes are lowering PHP-FPM's
+  `pm.max_children`, capping MySQL's buffer pool, or adding RAM.
+follow_up:
+  - Why "available" matters more than "free"
+  - Reading vmstat output
+  - Finding the biggest memory consumers
