@@ -1,0 +1,77 @@
+{%- set nav_items = [
+  ("dashboard", "Dashboard", "/", "green"),
+  ("study", "Study Mode", "/study", "blue"),
+  ("incident", "Incident Mode", "/incident", "red"),
+  ("bank", "Question Bank", "/questions", "purple"),
+  ("progress", "Progress", "/progress", "amber"),
+] -%}
+{%- set active = active_nav | default("dashboard") -%}
+<!doctype html>
+<html lang="en" data-bs-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Dashboard{% endblock %} · Linux Troubleshooting Academy</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='vendor/bootstrap/bootstrap.min.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/theme.css') }}">
+  {% block head %}{% endblock %}
+</head>
+<body>
+<div class="ltq-shell">
+  <nav class="ltq-sidebar" aria-label="Main">
+    <a class="ltq-brand" href="/">
+      <span class="ltq-brand-mark" aria-hidden="true">$_</span>
+      <span class="ltq-brand-name"><strong>Linux Troubleshooting</strong><small>Academy</small></span>
+    </a>
+
+    <div>
+      <div class="ltq-nav-label">Learn</div>
+      <div class="ltq-nav">
+        {% for key, label, href, tone in nav_items %}
+        <a href="{{ href }}"{% if key == active %} class="active" aria-current="page"{% endif %}><span class="dot dot-{{ tone }}"></span>{{ label }}</a>
+        {% endfor %}
+      </div>
+    </div>
+
+    <div class="ltq-mult">
+      <div class="eyebrow text-muted-ltq">Mode multipliers</div>
+      <div class="row-line"><span>Study</span><span class="mono text-muted-ltq">×1.0</span></div>
+      <div class="row-line"><span>Incident</span><span class="mono text-red">×1.5</span></div>
+    </div>
+
+    <div class="ltq-guest">
+      <div class="d-flex align-items-center gap-2">
+        <span class="ltq-avatar" aria-hidden="true">G</span>
+        <span>
+          <span class="d-block fw-medium">Guest</span>
+          <span class="d-block mono small text-muted-ltq">{{ shell.guest_label }}</span>
+        </span>
+      </div>
+      <div class="ltq-guest-note">Progress is saved to this browser. Accounts that keep it across devices are coming later.</div>
+      <button type="button" class="ltq-btn-soon" disabled>Create account · coming soon</button>
+    </div>
+  </nav>
+
+  <main class="ltq-main">
+    <header class="ltq-header">
+      <div class="ltq-crumbs">{% block breadcrumb %}Learning / <span class="current">Dashboard</span>{% endblock %}</div>
+      <div class="d-flex gap-2 align-items-center">
+        <span class="chip text-amber" title="Days in a row with a solved question">{{ shell.day_streak }}-day streak</span>
+        <span class="chip text-green">{{ "{:,}".format(shell.total_score) }} XP</span>
+      </div>
+    </header>
+    <div class="ltq-content">
+      {% block content %}{% endblock %}
+    </div>
+  </main>
+</div>
+
+<nav class="ltq-bottom-nav" aria-label="Main (mobile)">
+  {% for key, label, href, tone in nav_items %}
+  <a href="{{ href }}"{% if key == active %} class="active" aria-current="page"{% endif %}>{{ label.replace(" Mode", "") }}</a>
+  {% endfor %}
+</nav>
+<script src="{{ url_for('static', filename='vendor/bootstrap/bootstrap.bundle.min.js') }}" defer></script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

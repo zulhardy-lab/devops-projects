@@ -28,11 +28,18 @@ def create_app(config_name: str | None = None) -> Flask:
     csrf.init_app(app)
     limiter.init_app(app)
 
-    from linux_quiz import cli, models  # noqa: F401  (models register their tables on db.metadata)
+    from linux_quiz import cli, models, security  # noqa: F401  (models register their tables on db.metadata)
+    from linux_quiz.blueprints.dashboard import bp as dashboard_bp
     from linux_quiz.blueprints.health import bp as health_bp
+    from linux_quiz.services import identity
+    from linux_quiz.services.shell import shell_info
 
     app.register_blueprint(health_bp)
+    app.register_blueprint(dashboard_bp)
     cli.register(app)
+    security.register(app)
+    identity.register(app)
+    app.context_processor(lambda: {"shell": shell_info()})
 
     app.config["SECRET_KEY"] = app.config["SECRET_KEY_FROM_ENV"]
     app.before_request(_ensure_secret_key)
