@@ -4,6 +4,14 @@
 
 ### Changed
 
+- Apps are reached at floating IPs: UAT `<app>.192.168.0.120.nip.io`, PRD `<app>.192.168.0.121.nip.io` (was
+  k8s01's `.111` and k8s02's `.112`; `scripts/lib/envs.sh`). **Why:** with k8s01 shut down, linux-quiz UAT was
+  unreachable although its app and database pods were running on the other workers. **Behavior:** each address is
+  held by one healthy worker and moves within seconds when it goes down. The smoke test (`ci-apps.sh`) uses the
+  same addresses. Merging redeploys every app (scripts changed), so each Ingress gets its new host name; the old
+  `.111` / `.112` addresses stop working. **Constraints:** needs private-homelab#17 applied and the addresses
+  checked first, or every deploy's smoke test fails.
+
 - linux-quiz's database is a CloudNativePG `Cluster` with **two instances on different workers**
   (`k8s/10-db-cluster.yaml`, replacing the single-pod StatefulSet and its Service). **Why:** in UAT, shutting down
   the worker that held the only PostgreSQL pod took the app down until the worker came back; a `local-path`

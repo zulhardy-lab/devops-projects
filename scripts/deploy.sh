@@ -6,7 +6,7 @@
 # Works with any kubeconfig: yours (admin) or the pipeline's 10-minute deployer token.
 # Placeholders replaced in the manifests:
 #   APP_IMAGE          -> image built for this commit (or the APP_IMAGE environment variable, if set)
-#   APP_INGRESS_HOST   -> uat: APP.192.168.0.111.nip.io (k8s01)   prd: APP.192.168.0.112.nip.io (k8s02)
+#   APP_INGRESS_HOST   -> uat: APP.192.168.0.120.nip.io   prd: APP.192.168.0.121.nip.io (floating IPs, lib/envs.sh)
 #                         (or the APP_INGRESS_HOST environment variable; see scripts/lib/envs.sh)
 #   APP_ENV            -> uat or prd (lets manifests differ per environment if ever needed)
 #   APP_NAME           -> the app's folder name (apps/APP), so a copied app needs no renaming in k8s/

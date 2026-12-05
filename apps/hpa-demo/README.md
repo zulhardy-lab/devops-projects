@@ -15,8 +15,8 @@ slider to create load, and watch Kubernetes add and remove pods.
 *On the author's homelab (DEV), a few minutes after a run at 300%: the autoscaler scaled out from 1 to 5 pods
 (CPU 330%), then back in to 2 once the load dropped. The Pod events console shows each step.*
 
-On the author's homelab: **UAT** `http://hpa-demo.192.168.0.111.nip.io` (pods on k8s01 and k8s02) and **PRD**
-`http://hpa-demo.192.168.0.112.nip.io` (pods on k8s01 and k8s02, after approval).
+On the author's homelab: **UAT** `http://hpa-demo.192.168.0.120.nip.io` (pods on k8s01 and k8s02) and **PRD**
+`http://hpa-demo.192.168.0.121.nip.io` (pods on k8s01 and k8s02, after approval).
 
 ## Contents
 
@@ -313,9 +313,9 @@ re-applies) its namespaces (`hpa-demo-uat`, `hpa-demo-prd`), its deploy accounts
    `/burn`, `/api/state`, 404s), scans the image, and only then publishes it.
 3. **UAT** (the homelab runner on master01, no approval): a 10-minute credential that only works in `hpa-demo-uat`,
    [`scripts/deploy.sh hpa-demo uat`](../../scripts/deploy.sh), a rollout check, then `integration.sh` again against
-   `http://hpa-demo.192.168.0.111.nip.io`. The pods run on k8s01 and k8s02.
+   `http://hpa-demo.192.168.0.120.nip.io`. The pods run on k8s01 and k8s02.
 4. **PRD** (approval done manually): the same image, a credential that only works in `hpa-demo-prd`, pods on k8s01 and k8s02,
-   and a smoke test against `http://hpa-demo.192.168.0.112.nip.io`.
+   and a smoke test against `http://hpa-demo.192.168.0.121.nip.io`.
 
 Only the **numbered** files in `k8s/` are deployed. `load-generator.yaml` and `rbac-app-reader.yaml` aren't: the load
 test stays a manual step, and the read-only account comes from onboarding.

@@ -14,8 +14,8 @@
 #   HPA_DEMO_ENV      uat (default) or prd: which namespace to work in (hpa-demo-uat / hpa-demo-prd)
 # Passed on to scripts/deploy.sh:
 #   APP_IMAGE         image to deploy (default: the image built by this repo's pipeline for the current commit)
-#   APP_INGRESS_HOST  host name for the Ingress (default on the author's homelab: hpa-demo.192.168.0.111.nip.io
-#                     for uat, hpa-demo.192.168.0.112.nip.io for prd; see scripts/lib/envs.sh)
+#   APP_INGRESS_HOST  host name for the Ingress (default on the author's homelab: hpa-demo.192.168.0.120.nip.io
+#                     for uat, hpa-demo.192.168.0.121.nip.io for prd; see scripts/lib/envs.sh)
 #   SKIP_INGRESS=1    don't create the Ingress (for clusters without Traefik, e.g. minikube, kind)
 #
 # On the author's homelab, deploys happen automatically after merge (.github/workflows/apps.yml), once the app is

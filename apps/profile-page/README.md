@@ -3,8 +3,8 @@
 Zulhardy's personal site: a Flask app with a profile, a blog (the author publishes), comments (signed-in visitors),
 replies (author only), registration and login. Data is kept in SQLite.
 
-On the author's homelab: **UAT** `http://profile-page.192.168.0.111.nip.io` and **PRD**
-`http://profile-page.192.168.0.112.nip.io` (after approval). These addresses work on the home network only.
+On the author's homelab: **UAT** `http://profile-page.192.168.0.120.nip.io` and **PRD**
+`http://profile-page.192.168.0.121.nip.io` (after approval). These addresses work on the home network only.
 
 ## Run it
 
