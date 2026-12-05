@@ -32,6 +32,13 @@
 
 ### Added
 
+- `docs/agent-rules/apps-with-db-ha-rules.md`, listed in `AGENTS.md`: the steps for a new app whose PostgreSQL
+  database must survive a worker loss. **Purpose:** such apps are built the same way as linux-quiz without
+  re-deriving the design each time. **Behavior:** covers the platform pieces it relies on, the CloudNativePG `Cluster`
+  (what may and must not change), app wiring (`-pg-rw`, `-pg-app`, `connect_timeout`, `pool_pre_ping`, locked
+  migrations, `/readyz`), tests to copy, docs, and a worker-loss acceptance test. **Constraints:** documentation
+  only; the floating IPs it names need private-homelab#17 applied.
+
 - `scripts/deploy.sh` creates the Secrets an app lists in `apps/<app>/generated-secrets` (`<secret-name> <key>` per
   line) before applying its manifests (`scripts/lib/generated-secrets.sh`). **Behavior:** a missing Secret gets 48
   random hex characters, passed to kubectl on stdin (never printed or on a command line); an existing one is kept and
