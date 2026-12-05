@@ -14,7 +14,7 @@ first, and earn XP for solving it without hints. Built with Flask, PostgreSQL an
 Design: [docs/superpowers/specs/2026-12-04-linux-quiz-design.md](../../docs/superpowers/specs/2026-12-04-linux-quiz-design.md).
 Plan: [docs/superpowers/plans/2026-12-04-linux-quiz.md](../../docs/superpowers/plans/2026-12-04-linux-quiz.md).
 
-> **Deploying is switched off** (`deploy.disabled`) until two platform changes land; see
+> **Deploying is switched off** (`deploy.disabled`) until a private-homelab permission change is applied; see
 > [Kubernetes](#kubernetes).
 
 ## Run it locally
@@ -57,11 +57,15 @@ deploying, and through the Ingress after.
 | `DATABASE_URL` | unset: in-memory SQLite, one worker | `postgresql+psycopg://…` |
 | `REQUIRE_DATABASE` | `false` | `true` in Kubernetes and Compose: refuse to start without `DATABASE_URL` |
 | `SECRET_KEY` | unset: generated once and stored in the database, shared by every pod | |
-| `COOKIE_SECURE` | `false` | `true` once served over HTTPS |
+| `COOKIE_SECURE` | `false` | `true` once served over HTTPS (the guest and session cookies get `Secure`) |
 | `STREAK_TIMEZONE` | `UTC` | the day boundary for day streaks and the daily challenge |
 | `TRUST_CLOUDFLARE` | `false` | `true` behind Cloudflare: rate limits use `CF-Connecting-IP` |
 | `LOG_LEVEL` | `INFO` | |
 | `LTQ_CONTENT_DIR` | `app/content` | where the question files are read from |
+
+The app trusts exactly **one** reverse proxy in front of it (the Ingress controller): it takes the client address,
+scheme and host from that proxy's `X-Forwarded-*` headers. Don't expose the container directly to users, and don't
+add a second proxy without changing `ProxyFix` in `linux_quiz/__init__.py`.
 
 ## Kubernetes
 
@@ -78,14 +82,13 @@ deploying, and through the Ingress after.
   There are no backups in v1.
 - **Locked down:** non-root, read-only root filesystem, all capabilities dropped, no service-account token.
 
-Before the first deploy, two changes outside this app are needed, each with its own approval:
+- **Database password:** the Secret `linux-quiz-db` (key `password`), listed in `generated-secrets`.
+  `scripts/deploy.sh` creates it with a random value on the first deploy to each environment and never replaces it
+  (the deploy accounts may create Secrets but can't read, change or delete them). Postgres and the app read it with
+  `secretKeyRef`. To change the password you'd have to change it in PostgreSQL too, so it's a manual job.
 
-1. `private-homelab`: deploy accounts may **create** Secrets in their own namespace.
-2. This repo's pipeline: check out `private-homelab` instead of `homelab-V2`, and have `scripts/deploy.sh` create the
-   Secret `linux-quiz-db` (key `password`, random value) only if it doesn't exist yet. Postgres and the app read
-   it with `secretKeyRef`.
-
-Then delete `deploy.disabled`.
+Deploying is off until private-homelab lets deploy accounts create Secrets (its `homelab-app-deployer` role) and
+`homelab.yml` has applied that. Then delete `deploy.disabled`.
 
 ## Writing questions
 
