@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # deploy.sh APP ENV -> applies apps/APP/k8s/NN-*.yaml (numbered files only, in order) to namespace APP-ENV
-# (ENV = uat or prd), then waits until every Deployment and StatefulSet in it is healthy.
+# (ENV = uat or prd), then waits until every CloudNativePG Cluster in it is Ready and every Deployment and
+# StatefulSet is healthy (Clusters first: an app's pods usually can't start before their database).
 #
 # Works with any kubeconfig: yours (admin) or the pipeline's 10-minute deployer token.
 # Placeholders replaced in the manifests:
@@ -47,6 +48,12 @@ for f in "${files[@]}"; do
     | kubectl apply -n "${ns}" -f -
 done
 
+# A Cluster (postgresql.cnpg.io) is Ready once its primary and standbys are up; the first one takes a few minutes
+# (initdb, then a copy to each standby). 300 s keeps the whole deploy inside the pipeline's 10-minute token.
+# Without the CloudNativePG CRD the "get" fails and nothing is waited for.
+for obj in $(kubectl -n "${ns}" get clusters.postgresql.cnpg.io -o name 2>/dev/null); do
+  kubectl -n "${ns}" wait "${obj}" --for=condition=Ready --timeout=300s
+done
 for kind in deployment statefulset; do
   for obj in $(kubectl -n "${ns}" get "${kind}" -o name 2>/dev/null); do
     kubectl -n "${ns}" rollout status "${obj}" --timeout=180s
