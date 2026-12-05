@@ -10,6 +10,16 @@
 
 ### Added
 
+- New app `apps/linux-quiz`: Linux Troubleshooting Academy. Purpose: teach Linux troubleshooting through realistic
+  incidents. Behaviour: learners type the command they would run first; answers are matched generously (case,
+  spacing, `$ `/`sudo ` prefixes and global aliases ignored) and never executed. Study Mode has 3 hints that lower
+  the XP; Incident Mode has a server-side countdown, no hints and ×1.5 XP. Guest accounts live in an `HttpOnly`
+  cookie (only its SHA-256 is stored). Dashboard, question bank, progress, ranks, streaks, recommendations and a
+  daily challenge. Questions are YAML files synced on every deploy by an initContainer. Constraints: PostgreSQL is
+  a one-replica StatefulSet (one ReadWriteOnce volume; no backups in v1); the app needs the Secret
+  `linux-quiz-db`, which deploy accounts can't create yet, so deploys are switched off (`deploy.disabled`) until
+  the platform and pipeline changes land. 11 of the planned 100 questions so far.
+
 - New app `apps/profile-page`: the Flask profile site (profile, blog, comments, replies, login) imported from the
   author's separate project. Purpose: deploy the personal site to the homelab. Behaviour: served by gunicorn; SQLite
   database and a generated session key live on a 1 Gi PersistentVolumeClaim; one replica. Constraints: no Secret
