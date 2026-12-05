@@ -4,11 +4,27 @@
 
 ### Changed
 
+- The `apps` pipeline's `onboarded` job checks out `scripts/onboard-app.sh` and its template from
+  `zulhardy-lab/private-homelab` (was `homelab-V2`), the platform repo that runs the cluster and OpenBao. Both repos
+  are public and the two files were identical when this changed, so onboarding behaves the same. `AGENTS.md`, the
+  README, `ci-apps.sh`, `hpa-demo.sh`, `ci-openbao-login.sh` and hpa-demo's README now name private-homelab for
+  onboarding; lines about which repos share the org runner are unchanged.
+
 - Wording only: the platform rule is now "at least 2 pods per app" (no longer "one per node"), matching `homelab-V2`.
   Comments and docs in `template`, `dreadnought`, `hpa-demo` and the README say "spread across the workers". No
   manifest behaviour changed; `topologySpreadConstraints` stay as they are.
 
 ### Added
+
+- `scripts/deploy.sh` creates the Secrets an app lists in `apps/<app>/generated-secrets` (`<secret-name> <key>` per
+  line) before applying its manifests (`scripts/lib/generated-secrets.sh`). **Behavior:** a missing Secret gets 48
+  random hex characters, passed to kubectl on stdin (never printed or on a command line); an existing one is kept and
+  never replaced. Invalid lines fail the deploy before anything is created. **Constraints:** needs private-homelab's
+  `homelab-app-deployer` to allow creating Secrets. `linux-quiz` lists `linux-quiz-db password`. Tested by
+  `scripts/tests/generated-secrets-test.sh` (fake kubectl), which `scripts/lint.sh` now shellchecks and runs.
+- linux-quiz: every content regex must stay fast on crafted 200-character answers (a time budget per regex in
+  `test_content_files.py`), so a slow pattern can't reach production. The README notes that the app expects exactly
+  one reverse proxy in front of it.
 
 - New app `apps/linux-quiz`: Linux Troubleshooting Academy. Purpose: teach Linux troubleshooting through realistic
   incidents. Behaviour: learners type the command they would run first; answers are matched generously (case,

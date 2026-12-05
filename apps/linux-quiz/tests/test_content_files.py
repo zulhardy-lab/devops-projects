@@ -73,3 +73,54 @@ def test_near_misses_rejected(spec):
     answers = spec.answer_specs()
     for typed in NEAR_MISSES.get(spec.slug, []):
         assert match(typed, answers, ALIASES).matched is None, f"{spec.slug} accepts near miss {typed!r}"
+
+
+# ---- slow regexes (ReDoS) ---------------------------------------------------------------------------------
+# Every answer is at most 200 characters, and each regex runs on every submission. A regex with nested
+# repetition can take seconds on a crafted 200-character answer, so every content regex gets a time budget on
+# inputs built to trigger backtracking.
+
+REGEX_BUDGET_S = 0.05
+
+
+# Grow step by step, finely at first: exponential backtracking doubles per extra character, so it crosses the
+# budget within a few characters and is caught long before it could hang the test run.
+_LENGTHS = tuple(range(10, 61, 2)) + (80, 100, 120, 140, 160, 180, 200)
+_SEEDS = ("a", "1", "-", " ", "/", ".", "-a ", "a ", "'", '"', "x=", "a,", "\\")
+
+
+def _adversarial_inputs(display: str, length: int) -> list[str]:
+    inputs = []
+    for seed in _SEEDS + (display.lower(), display.lower() + " "):
+        body = (seed * (length // len(seed) + 1))[:length - 1]
+        inputs += [body + "!", (display.lower() + " " + body)[:length - 1] + "!"]
+    return inputs
+
+
+def _slowest_match_s(pattern: str, display: str) -> float:
+    """The slowest fullmatch over the adversarial inputs; stops at the first length that exceeds the budget."""
+    import re
+    import time
+
+    compiled = re.compile(pattern)
+    worst = 0.0
+    for length in _LENGTHS:
+        for text in _adversarial_inputs(display, length):
+            start = time.perf_counter()
+            compiled.fullmatch(text)
+            worst = max(worst, time.perf_counter() - start)
+            if worst > REGEX_BUDGET_S:
+                return worst
+    return worst
+
+
+def test_timing_guard_catches_a_catastrophic_regex():
+    assert _slowest_match_s(r"^(a+)+$", "aaa") > REGEX_BUDGET_S
+
+
+@pytest.mark.parametrize("spec", CONTENT.questions, ids=lambda q: q.slug)
+def test_regexes_are_fast_on_adversarial_input(spec):
+    for answer in spec.accepted:
+        if answer.kind == "regex":
+            worst = _slowest_match_s(answer.value, answer.display)
+            assert worst <= REGEX_BUDGET_S, f"{spec.slug}: {answer.value!r} took {worst * 1000:.0f} ms"

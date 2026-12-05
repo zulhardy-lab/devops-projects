@@ -6,7 +6,7 @@
 #   openbao_logout                     -> revokes BAO_TOKEN (call from an EXIT trap)
 #   openbao_k8s_token ROLE NS FILE     -> writes a 10-minute Kubernetes token for ROLE in NS to FILE
 #
-# OpenBao login roles (set up by the homelab-V2 repo's scripts/bootstrap-automation.sh), all limited to this repo
+# OpenBao login roles (set up by the private-homelab repo's scripts/bootstrap-automation.sh), all limited to this repo
 # (by ID), main, and this repo's .github/workflows/apps.yml:
 #   projects-onboard : no environment     -> app-onboarder tokens only (onboard apps, limited by the homelab's
 #                                           admission policy homelab-app-onboarder)

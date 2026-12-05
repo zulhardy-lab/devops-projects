@@ -10,8 +10,9 @@ from typing import Literal, Sequence
 
 MAX_ANSWER_LEN = 200
 
-# C0 and C1 control characters except tab, which normalize() turns into a space.
-_CONTROL_CHARS = re.compile(r"[\x00-\x08\x0a-\x1f\x7f-\x9f]")
+# C0 and C1 control characters except tab, which normalize() turns into a space, and the invisible zero-width
+# characters (U+200B-U+200D, U+2060, U+FEFF) that copying from chat apps and web pages can add.
+_CONTROL_CHARS = re.compile(r"[\x00-\x08\x0a-\x1f\x7f-\x9f​-‍⁠﻿]")
 # Phones and word processors replace straight quotes with typographic ones; a pasted line break
 # separates words, so it becomes a space instead of being dropped with the other control characters.
 _QUOTE_MAP = str.maketrans({"’": "'", "‘": "'", "“": '"', "”": '"', "\r": " ", "\n": " "})

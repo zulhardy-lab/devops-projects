@@ -30,6 +30,7 @@ class BaseConfig:
             "REQUIRE_DATABASE": env_flag("REQUIRE_DATABASE"),
             "SECRET_KEY_FROM_ENV": os.environ.get("SECRET_KEY") or None,
             "COOKIE_SECURE": env_flag("COOKIE_SECURE"),
+            "SESSION_COOKIE_SECURE": env_flag("COOKIE_SECURE"),  # the session cookie holds the CSRF token
             "STREAK_TIMEZONE": os.environ.get("STREAK_TIMEZONE") or "UTC",
             "TRUST_CLOUDFLARE": env_flag("TRUST_CLOUDFLARE"),
             "LOG_LEVEL": (os.environ.get("LOG_LEVEL") or "INFO").upper(),

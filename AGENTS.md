@@ -20,14 +20,14 @@ Read these first — they are not restated below.
 ## Purpose
 
 Mini-projects/apps repository. It has no Ansible provisioning of its
-own and never touches VM/cluster setup — that lives in `homelab-V2`. It
+own and never touches VM/cluster setup — that lives in `private-homelab`. It
 onboards and deploys its own apps, within limits the homelab sets.
 
 ## Layout
 
 - One folder per app under `apps/<app>/`.
 - Pipeline: `pr-checks.yml` (lint/validate on PR) and `apps.yml`
-  (onboard + deploy on merge, using `homelab-V2`'s OpenBao login roles
+  (onboard + deploy on merge, using `private-homelab`'s OpenBao login roles
   `projects-onboard` / `projects-uat` / `projects-prd`).
 - Images are published to `ghcr.io/zulhardy-lab/<app>`.
 - Deploys run on the shared self-hosted org runner on `master01`
@@ -36,13 +36,13 @@ onboards and deploys its own apps, within limits the homelab sets.
 - Environments: `uat` (no reviewers) and `prd` (reviewer required,
   no admin bypass); both deploy from `main` only.
 - Adding an app is just a folder under `apps/<app>/` (without
-  `deploy.disabled`); no `homelab-V2` PR. The `apps.yml` job `onboarded`
-  runs `homelab-V2`'s `scripts/onboard-app.sh` (checked out from
-  `homelab-V2` main into `.homelab/`) as the Kubernetes account
+  `deploy.disabled`); no `private-homelab` PR. The `apps.yml` job `onboarded`
+  runs `private-homelab`'s `scripts/onboard-app.sh` (checked out from
+  `private-homelab` main into `.homelab/`) as the Kubernetes account
   `app-onboarder`, which the homelab restricts (RBAC + admission policy
   `homelab-app-onboarder`) to the app's `<app>-uat`/`<app>-prd`
   namespaces and fixed accounts. What an app gets is decided in
-  `homelab-V2`; changing that still needs platform approval there.
+  `private-homelab`; changing that still needs platform approval there.
 - Deploys use the shared OpenBao roles `uat-deployer`/`prd-deployer`
   (no per-app roles). Never use the old `projects-check` or
   `<env>-<app>` roles.

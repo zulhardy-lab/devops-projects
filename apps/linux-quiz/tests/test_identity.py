@@ -96,3 +96,15 @@ def test_new_visitor_limit(app):
     with pytest.raises(TooManyNewVisitors):
         _ensure_user_in_request(app)
     _ensure_user_in_request(app, ip="10.0.0.2")  # another address is not affected
+
+
+def test_session_cookie_follows_cookie_secure(monkeypatch, database_url):
+    """The session cookie carries the CSRF token: with COOKIE_SECURE it must be Secure too."""
+    from linux_quiz import create_app
+
+    monkeypatch.setenv("DATABASE_URL", database_url)
+    monkeypatch.setenv("SECRET_KEY", "test-only-key")
+    monkeypatch.setenv("COOKIE_SECURE", "true")
+    assert create_app("testing").config["SESSION_COOKIE_SECURE"] is True
+    monkeypatch.delenv("COOKIE_SECURE")
+    assert create_app("testing").config["SESSION_COOKIE_SECURE"] is False

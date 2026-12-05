@@ -10,10 +10,14 @@
 #   APP_ENV            -> uat or prd (lets manifests differ per environment if ever needed)
 #   APP_NAME           -> the app's folder name (apps/APP), so a copied app needs no renaming in k8s/
 # Optional: SKIP_INGRESS=1 skips files with "ingress" in their name.
+# Before the manifests, Secrets listed in apps/APP/generated-secrets are created with random values if missing
+# (scripts/lib/generated-secrets.sh); existing ones are kept.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 # shellcheck source=scripts/lib/envs.sh
 source scripts/lib/envs.sh
+# shellcheck source=scripts/lib/generated-secrets.sh
+source scripts/lib/generated-secrets.sh
 app="${1:?usage: deploy.sh APP uat|prd}"
 env="${2:?usage: deploy.sh APP uat|prd}"
 env_check "${env}"
@@ -36,6 +40,7 @@ files=("${dir}"/[0-9][0-9]-*.yaml)
 [ "${#files[@]}" -gt 0 ] || { echo "No numbered manifests (NN-name.yaml) in ${dir}" >&2; exit 1; }
 
 echo "Deploying ${app} to ${env} (namespace ${ns})${image:+ with ${image}}"
+create_generated_secrets "${app}" "${ns}"
 for f in "${files[@]}"; do
   case "${f}" in *ingress*) if [ "${SKIP_INGRESS:-0}" = "1" ]; then echo "skip ${f}"; continue; fi ;; esac
   sed -e "s|APP_IMAGE|${image}|g" -e "s|APP_INGRESS_HOST|${host}|g" -e "s|APP_ENV|${env}|g" -e "s|APP_NAME|${app}|g" "${f}" \

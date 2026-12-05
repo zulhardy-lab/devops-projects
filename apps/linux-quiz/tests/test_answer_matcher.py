@@ -181,3 +181,9 @@ def test_sudo_prefix_needs_a_word_boundary():
 def test_sudo_followed_by_its_own_option_is_kept(raw, expected):
     # "sudo -l" is a sudo command, not a prefix: stripping it would leave "-l".
     assert normalize(raw) == expected
+
+
+@pytest.mark.parametrize("raw", ["free\u200b -h", "\ufefffree -h", "free\u200c\u200d -h", "free -h\u2060"])
+def test_zero_width_characters_are_removed(raw):
+    # Some chat apps and web pages add these invisibly when a command is copied.
+    assert normalize(raw) == "free -h"
