@@ -1,0 +1,54 @@
+slug: docker-healthcheck-unhealthy
+title: The container shows "unhealthy" but the app answers
+category: docker
+difficulty: intermediate
+severity: SEV-2
+environment:
+  host: fin-app-02
+  os: RHEL 9
+  engine: Docker CE 26
+  container: ledger-api, image has a HEALTHCHECK; the proxy only routes to healthy containers
+  last change: ledger-api 4.0 released today; the image base moved to a slimmer distribution image
+incident: |
+  After today's release of `ledger-api` 4.0 on `fin-app-02`, the reverse proxy stopped sending it traffic.
+  The proxy only routes to containers that Docker reports as healthy.
+
+  ```
+  $ docker ps --filter name=ledger-api
+  CONTAINER ID   IMAGE                            STATUS                     NAMES
+  9ad03e51c7f2   registry.internal/ledger-api:4.0 Up 25 minutes (unhealthy)  ledger-api
+  ```
+
+  `docker logs ledger-api` shows normal start-up and the app serving requests; from the host,
+  `curl -s http://172.18.0.5:8080/healthz` returns `{"status":"ok"}`. The Dockerfile's HEALTHCHECK was not
+  changed in this release. So the application looks fine, yet Docker's health check keeps failing.
+prompt: Which docker command prints only the health status of ledger-api, with the output and exit code of its most recent health-check probes?
+accepted:
+  - exact: docker inspect --format '{{json .State.Health}}' ledger-api
+  - regex: '^docker (?:container )?inspect (?:(?:-f|--format)[ =]([''"]?)\{\{ ?(?:json )?\.state\.health(?:\.log)? ?\}\}\1 ledger-api|ledger-api (?:-f|--format)[ =]([''"]?)\{\{ ?(?:json )?\.state\.health(?:\.log)? ?\}\}\2)(?: \| jq(?: \.| ''\.'')?)?$'
+    display: docker inspect -f '{{json .State.Health}}' ledger-api | jq .
+hints:
+  - The app answers, so the useful question is what Docker's probe itself sees when it runs inside the container.
+  - Docker keeps the last few probe results, with their output and exit code, in the container's state.
+  - Inspect the container with a Go template that prints the Health part of its State as JSON.
+explanation: |
+  `docker inspect --format '{{json .State.Health}}' ledger-api` prints the health `Status`, the
+  `FailingStreak`, and a `Log` of the last five probes, each with its start and end time, `ExitCode` and
+  `Output`: what the HEALTHCHECK command printed inside the container. Pipe it to `jq .` to read it
+  comfortably.
+
+  What to look for:
+
+  - **`/bin/sh: 1: curl: not found`** with exit code 127: the slimmer base image no longer ships `curl`,
+    which the unchanged HEALTHCHECK still calls. This is the classic cause after a base-image change.
+  - **Connection refused or a timeout**: the probe targets the wrong port or address, or the app is slow
+    to start (look at `start_period` and `timeout`).
+  - **An HTTP error**: the health endpoint itself reports a failing dependency.
+
+  Fix the image (install the tool, or use a probe the image can run, such as a small built-in health
+  command), rebuild and redeploy. As a stop-gap you can override the check at run time with
+  `--health-cmd`, but do not disable it, or the proxy loses its safety net.
+follow_up:
+  - HEALTHCHECK options (interval, timeout, start-period, retries)
+  - Writing health checks for minimal and distroless images
+  - How proxies and orchestrators use container health

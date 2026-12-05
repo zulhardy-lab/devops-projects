@@ -1,0 +1,56 @@
+slug: kubernetes-service-no-endpoints
+title: The pods are healthy but the Service refuses connections
+category: kubernetes
+difficulty: intermediate
+severity: SEV-2
+environment:
+  cluster: k8s-prod-1
+  namespace: warehouse
+  workloads: deployment inventory (3 replicas), service inventory (ClusterIP, port 8080)
+  kubectl context default namespace: default
+  last change: inventory manifests moved to a new Helm chart this morning
+incident: |
+  This morning the `inventory` app in namespace `warehouse` was moved from hand-written manifests to a
+  new Helm chart. Since then the order service logs:
+
+  ```
+  GET http://inventory.warehouse:8080/stock/4411 failed: connect ECONNREFUSED 10.96.141.27:8080
+  ```
+
+  `kubectl get pods -n warehouse` shows three `inventory-...` pods, all `1/1 Running` with no restarts.
+  From inside one of them, `curl localhost:8080/healthz` returns `ok`. The Service `inventory` exists
+  and still has ClusterIP 10.96.141.27.
+prompt: What do you run to see whether the inventory Service actually has any pod addresses behind it?
+accepted:
+  - exact: kubectl get endpoints inventory -n warehouse
+  - exact: kubectl describe svc inventory -n warehouse
+  - regex: '^(?=.*(?:-n ?|--namespace[= ])warehouse(?: |$))kubectl(?: (?:-n ?|--namespace[= ])warehouse)? (?:get|describe)(?: (?:-n ?|--namespace[= ])warehouse)? (?:endpoints?|ep)(?=.*[ /]inventory(?: |$))(?:/inventory)?(?: (?:-n ?|--namespace[= ])warehouse| inventory| (?:-o ?|--output[= ])(?:wide|yaml|json))*$'
+    display: kubectl get ep inventory -n warehouse
+  - regex: '^(?=.*(?:-n ?|--namespace[= ])warehouse(?: |$))kubectl(?: (?:-n ?|--namespace[= ])warehouse)? describe(?: (?:-n ?|--namespace[= ])warehouse)? (?:svc|services?)(?=.*[ /]inventory(?: |$))(?:/inventory)?(?: (?:-n ?|--namespace[= ])warehouse| inventory)*$'
+    display: kubectl -n warehouse describe service/inventory
+  - regex: '^(?=.*(?:-n ?|--namespace[= ])warehouse(?: |$))(?=.* (?:-l ?|--selector[= ])kubernetes\.io/service-name=inventory(?: |$))kubectl(?: (?:-n ?|--namespace[= ])warehouse)? get(?: (?:-n ?|--namespace[= ])warehouse)? (?:endpointslices?|endpointslice\.discovery\.k8s\.io)(?: (?:-n ?|--namespace[= ])warehouse| (?:-l ?|--selector[= ])kubernetes\.io/service-name=inventory| (?:-o ?|--output[= ])(?:wide|yaml|json))*$'
+    display: kubectl get endpointslices -n warehouse -l kubernetes.io/service-name=inventory
+hints:
+  - The pods answer locally and the ClusterIP exists, yet connections to it are refused. What links a Service to its pods?
+  - A Service only forwards to pods whose labels match its selector, and Kubernetes keeps the resulting list of pod IPs in a separate object.
+  - Ask kubectl for the object that has the same name as the Service and lists its pod IP:port pairs, in the right namespace.
+explanation: |
+  `kubectl get endpoints inventory -n warehouse` shows the pod IP:port pairs the Service sends traffic to.
+  `kubectl describe svc inventory -n warehouse` shows the same list in its `Endpoints:` line, next to the
+  Service's `Selector:`. On current clusters the data lives in EndpointSlices, labelled
+  `kubernetes.io/service-name=inventory`.
+
+  What to look for:
+
+  - `ENDPOINTS <none>`: no Ready pod matches the Service's selector. kube-proxy rejects connections to a
+    ClusterIP with no endpoints, which is exactly the `ECONNREFUSED` the order service sees.
+  - Endpoints present but on the wrong port: compare the Service's `targetPort` with the container port.
+
+  Next, compare the selector with the pod labels: `kubectl get svc inventory -n warehouse -o wide` and
+  `kubectl get pods -n warehouse --show-labels`. A chart migration often changes labels, for example from
+  `app=inventory` to `app.kubernetes.io/name=inventory`. Fix the chart so the selector and the pod labels
+  agree; the endpoints fill in within seconds.
+follow_up:
+  - Endpoints versus EndpointSlices
+  - Why only Ready pods become endpoints
+  - Standard app.kubernetes.io labels and selectors

@@ -1,0 +1,55 @@
+slug: docker-bind-mount-uid
+title: Permission denied on a bind mount after the image update
+category: docker
+difficulty: intermediate
+severity: SEV-3
+environment:
+  host: media-01
+  os: Ubuntu 24.04
+  engine: Docker 27
+  container: media-worker, bind mount -v /srv/media:/data
+  last change: media-worker image upgraded from 2.9 to 3.0 yesterday
+incident: |
+  Since `media-worker` was upgraded from 2.9 to 3.0 yesterday, no thumbnails have been produced. The
+  container stays up, but every job fails:
+
+  ```
+  $ docker logs --tail 3 media-worker
+  job 88121: EACCES: permission denied, open '/data/thumbs/88121_320.webp'
+  job 88122: EACCES: permission denied, open '/data/thumbs/88122_320.webp'
+  job 88123: EACCES: permission denied, open '/data/thumbs/88123_320.webp'
+  ```
+
+  `/data` is a bind mount of `/srv/media` on the host, unchanged for years. The run command is also
+  unchanged; only the image tag moved. The 3.0 release notes say "hardened image". Nothing on the host
+  changed, and AppArmor reports no denials.
+prompt: Which command shows the numeric user and group IDs that processes in the running media-worker container run as?
+accepted:
+  - exact: docker exec media-worker id
+  - exact: docker container exec media-worker id
+  - regex: '^docker (?:container )?exec (?:(?:-it|-ti|-i|-t|-i -t|-t -i) )?media-worker id(?: -a)?$'
+    display: docker exec -it media-worker id
+hints:
+  - On a bind mount the host's ownership and modes apply as they are; the kernel compares them with the numeric uid and gid of the process inside the container.
+  - A "hardened" image often means it no longer runs as root. Find out who it runs as now.
+  - Run the classic identity command inside the running container.
+explanation: |
+  `docker exec media-worker id` runs `id` inside the container with the same user the container's main
+  process uses, and prints its uid, gid and groups, for example `uid=10001(app) gid=10001(app)`. Version
+  2.9 most likely ran as root, which could write anywhere on the bind mount.
+
+  What to look for: compare the numbers with the host side, `ls -ln /srv/media/thumbs`. Names do not
+  matter across the boundary, only numbers: uid 10001 in the container is uid 10001 on the host, whatever
+  it is called there.
+
+  Fix it in one of these ways, depending on policy:
+
+  - Give the container's uid access on the host: `chown -R 10001:10001 /srv/media/thumbs`, or a group
+    with write access plus `--group-add`.
+  - Run the container as the uid that already owns the files: `--user 33:33` (if the image supports it).
+
+  Avoid going back to running as root just to make the error disappear.
+follow_up:
+  - USER in Dockerfiles and --user at run time
+  - uid and gid mapping on bind mounts
+  - User namespace remapping (userns-remap)

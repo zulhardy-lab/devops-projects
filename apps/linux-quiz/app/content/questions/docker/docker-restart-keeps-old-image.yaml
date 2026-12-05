@@ -1,0 +1,59 @@
+slug: docker-restart-keeps-old-image
+title: One of two identical hosts still serves the old build
+category: docker
+difficulty: advanced
+severity: SEV-2
+environment:
+  hosts: pricing-01 and pricing-02, behind one load balancer
+  os: Ubuntu 24.04
+  engine: Docker 27
+  container: pricing-api, image registry.internal/pricing:2.1
+  last change: CI re-pushed the 2.1 tag last night with a VAT rounding hotfix
+incident: |
+  Last night CI rebuilt and re-pushed `registry.internal/pricing:2.1` with a fix for VAT rounding. Both
+  hosts behind the load balancer were updated:
+
+  - `pricing-01` by the deploy script, which pulls the tag, removes the container and runs a new one.
+  - `pricing-02` by hand, because the script failed there on a disk check, with:
+
+    ```
+    docker pull registry.internal/pricing:2.1
+    docker restart pricing-api
+    ```
+
+  This morning about half of the price quotes still have the rounding bug, and every bad quote came from
+  `pricing-02`. On both hosts `docker images --digests registry.internal/pricing` shows the same, new
+  digest for `2.1`, and the container on both was started from that tag name. The engineer on
+  `pricing-02` insists it "pulled and restarted, so it is running the new build".
+prompt: >-
+  On pricing-02, which command prints the ID of the image that the running pricing-api container was
+  created from, so you can compare it with the ID the 2.1 tag now points to?
+accepted:
+  - exact: docker inspect --format '{{.Image}}' pricing-api
+  - regex: '^docker (?:container )?inspect (?:(?:-f|--format)[ =]([''"]?)\{\{ ?(?:json )?\.image ?\}\}\1 pricing-api|pricing-api (?:-f|--format)[ =]([''"]?)\{\{ ?(?:json )?\.image ?\}\}\2)$'
+    display: docker inspect -f '{{.Image}}' pricing-api
+hints:
+  - A tag is only a movable name. The question is what the existing container is tied to, not what the tag points to today.
+  - docker restart stops and starts the same container; it is not recreated, so nothing about its image is looked up again.
+  - Inspect the container with a Go template that prints its top-level Image field, not the image name in its Config.
+explanation: |
+  `docker inspect --format '{{.Image}}' pricing-api` prints the `sha256:...` ID of the image the
+  container was **created** from. A container is bound to an image ID at creation; `docker pull` only
+  moves the `2.1` tag to the new image, and `docker restart` restarts the same container on its old
+  image. So `docker images --digests` looks right while the old build keeps running.
+
+  Compare it with `docker image inspect --format '{{.Id}}' registry.internal/pricing:2.1`:
+
+  - **Different IDs**: pricing-02 runs the pre-hotfix image. That is the bug.
+  - **Same IDs**: the image is the same, so look elsewhere (configuration, environment, a cache).
+
+  Note the trap: `{{.Config.Image}}` only prints the name the container was started with,
+  `registry.internal/pricing:2.1`, which is identical on both hosts and proves nothing.
+
+  Fix it by recreating the container (`docker rm -f pricing-api` and the same `docker run`, or
+  `docker compose up -d`, which recreates when the image changed). To prevent it, never re-push a released
+  tag: give every build a unique tag, or deploy by digest (`pricing@sha256:...`).
+follow_up:
+  - Image IDs, digests and tags
+  - docker restart versus recreating a container
+  - Immutable tags and deploying by digest

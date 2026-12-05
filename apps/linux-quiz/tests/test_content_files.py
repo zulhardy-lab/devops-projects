@@ -37,10 +37,11 @@ def test_obviously_wrong_answers_are_rejected(spec):
         assert match(typed, answers, ALIASES).matched is None, f"{spec.slug} accepts {typed!r}"
 
 
-def test_breakdown_not_exceeded():
+def test_breakdown_exact():
     counts = Counter((q.category, q.difficulty) for q in CONTENT.questions)
-    for (category, difficulty), count in counts.items():
-        assert count <= TARGET_BREAKDOWN[category][difficulty], (category, difficulty, count)
+    expected = {(c, d): n for c, by_difficulty in TARGET_BREAKDOWN.items() for d, n in by_difficulty.items() if n}
+    assert dict(counts) == expected
+    assert len(CONTENT.questions) == 100
 
 
 NEAR_MISS_DIR = Path(__file__).resolve().parent / "near_misses"

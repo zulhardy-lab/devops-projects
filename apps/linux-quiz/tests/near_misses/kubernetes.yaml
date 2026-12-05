@@ -5,3 +5,52 @@ kubernetes-pod-pending:
   - kubectl logs report-generator-5c8d7b9f4-tq2lm -n analytics
   - kubectl get nodes
   - kubectl delete pod report-generator-5c8d7b9f4-tq2lm -n analytics
+kubernetes-crashloop-previous-logs:
+  - kubectl logs checkout-api-6f9c4d8b7-x2kqp -n shop
+  - kubectl logs checkout-api-6f9c4d8b7-x2kqp --previous
+  - kubectl logs checkout-api-6f9c4d8b7-x2kqp -n shop -f
+  - kubectl describe pod checkout-api-6f9c4d8b7-x2kqp -n shop
+  - kubectl logs checkout-api-6f9c4d8b7-hw7rn -n default --previous
+  - kubectl get pods -n shop
+kubernetes-rollout-undo:
+  - kubectl rollout undo deployment/storefront-web
+  - kubectl rollout restart deployment/storefront-web -n storefront
+  - kubectl rollout history deployment/storefront-web -n storefront
+  - kubectl rollout undo deployment/storefront-web -n storefront --to-revision=5
+  - kubectl rollout pause deployment/storefront-web -n storefront
+  - kubectl rollout status deployment/storefront-web -n storefront
+kubernetes-service-no-endpoints:
+  - kubectl get svc inventory -n warehouse
+  - kubectl get endpoints inventory
+  - kubectl get pods -n warehouse
+  - kubectl describe svc inventory
+  - kubectl get endpointslices -n warehouse
+  - kubectl logs deploy/inventory -n warehouse
+kubernetes-configmap-not-picked-up:
+  - kubectl rollout restart deployment/notifier
+  - kubectl delete pods -n messaging -l app=notifier
+  - kubectl apply -f notifier-config.yaml -n messaging
+  - kubectl rollout status deployment/notifier -n messaging
+  - kubectl rollout undo deployment/notifier -n messaging
+  - kubectl rollout restart configmap/notifier-config -n messaging
+kubernetes-node-notready:
+  - kubectl get nodes
+  - kubectl describe node k8s-wrk-03
+  - kubectl top node k8s-wrk-04
+  - kubectl get node k8s-wrk-04 -o wide
+  - kubectl drain k8s-wrk-04 --ignore-daemonsets
+  - kubectl cordon k8s-wrk-04
+kubernetes-drain-blocked-pdb:
+  - kubectl get pdb
+  - kubectl drain k8s-wrk-02 --ignore-daemonsets --delete-emptydir-data --disable-eviction
+  - kubectl delete pdb es-data -n search
+  - kubectl get pods -n search
+  - kubectl describe pod es-data-2 -n search
+  - kubectl get pdb -n default
+kubernetes-rbac-wrong-namespace:
+  - kubectl auth can-i get configmaps -n billing --as=system:serviceaccount:billing:invoice-exporter
+  - kubectl auth can-i get configmaps -n shared-config --as=invoice-exporter
+  - kubectl auth can-i get configmaps -n shared-config --as=system:serviceaccount:shared-config:invoice-exporter
+  - kubectl auth can-i get configmaps -n shared-config
+  - kubectl auth can-i list configmaps -n shared-config --as=system:serviceaccount:billing:invoice-exporter
+  - kubectl get rolebinding -n billing

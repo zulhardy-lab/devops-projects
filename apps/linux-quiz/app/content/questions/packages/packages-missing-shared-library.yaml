@@ -1,0 +1,60 @@
+slug: packages-missing-shared-library
+title: Vendor binary can't load libpq.so.5
+category: packages
+difficulty: intermediate
+severity: SEV-3
+environment:
+  host: report-03
+  os: RHEL 9 (minimal install)
+  role: monthly finance reporting
+  package source: RHEL BaseOS and AppStream repositories
+  last change: reporting tool moved here from a decommissioned host
+incident: |
+  The finance team's vendor reporting tool was copied from an old server to the freshly built minimal
+  host `report-03`. It does not start:
+
+  ```
+  $ /opt/acme-reports/bin/acmerep --version
+  /opt/acme-reports/bin/acmerep: error while loading shared libraries: libpq.so.5: cannot open shared object file: No such file or directory
+  $ ldd /opt/acme-reports/bin/acmerep | grep 'not found'
+          libpq.so.5 => not found
+  ```
+
+  The vendor's documentation only says "requires PostgreSQL client libraries". The old server is gone, so
+  you cannot check what was installed there. You want the official package from the configured repos,
+  not a library copied from somewhere else.
+prompt: What do you run to find out which package in the enabled repositories ships libpq.so.5?
+accepted:
+  - exact: dnf provides '*/libpq.so.5'
+  - regex: '^(?:dnf|yum) (?:-q )?(?:provides|whatprovides) [''"]?(?:\*/|\*|/usr/lib64/)libpq\.so\.5\*?[''"]?$'
+    display: dnf provides /usr/lib64/libpq.so.5
+  - regex: '^(?:dnf|yum) (?:-q )?(?:provides|whatprovides) [''"]?libpq\.so\.5(?:\(\)\(64bit\)|\*)[''"]?$'
+    display: dnf provides 'libpq.so.5()(64bit)'
+  - regex: '^dnf repoquery (?:--whatprovides|--file) [''"]?(?:(?:\*/|/usr/lib64/)libpq\.so\.5|libpq\.so\.5\(\)\(64bit\))[''"]?$'
+    display: dnf repoquery --whatprovides '*/libpq.so.5'
+hints:
+  - The library is not on this host, so the local package database has nothing to say about it. Where else is file ownership recorded?
+  - The package manager can search the metadata of every package in the enabled repositories by a file it contains.
+  - Ask dnf which package provides a file matching */libpq.so.5.
+explanation: |
+  `rpm -qf` only knows about files that are **installed**, and `libpq.so.5` is not. `dnf provides`
+  searches the file lists and provides of every package in the enabled repositories:
+
+  ```
+  $ dnf provides '*/libpq.so.5'
+  libpq-13.11-1.el9.x86_64 : PostgreSQL client library
+  Repo        : rhel-9-for-x86_64-appstream-rpms
+  Matched from:
+  Filename    : /usr/lib64/libpq.so.5
+  ```
+
+  Quote the glob so the shell does not expand it. A bare `libpq.so.5` is neither a path nor the exact
+  name of a provide (that is `libpq.so.5()(64bit)`), so it does not match.
+
+  Next: `dnf install libpq`, then run `ldd` again to check nothing else is `not found`. If the vendor
+  needs a newer libpq than RHEL ships, that is a question for the vendor, not a reason to copy `.so`
+  files into `/usr/lib64` by hand.
+follow_up:
+  - rpm -qf versus dnf provides
+  - Reading ldd output
+  - Automatic library dependencies in RPM (soname provides)

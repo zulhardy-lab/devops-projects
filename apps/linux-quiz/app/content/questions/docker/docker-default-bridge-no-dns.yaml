@@ -1,0 +1,64 @@
+slug: docker-default-bridge-no-dns
+title: The API cannot resolve the database container's name on the new host
+category: docker
+difficulty: advanced
+severity: SEV-2
+environment:
+  host: inventory-01
+  os: RHEL 9
+  engine: Docker CE 26
+  containers: inv-api and inv-db
+  last change: moved from the old host's compose file to a start.sh script on a new host
+incident: |
+  The inventory service was moved to a new host, `inventory-01`, last night. The old host ran it with
+  Docker Compose; on the new host someone replaced the compose file with a short `start.sh`:
+
+  ```
+  docker run -d --name inv-db -v invdata:/var/lib/postgresql/data postgres:16
+  docker run -d --name inv-api -p 8080:8080 -e DB_HOST=inv-db registry.internal/inv-api:7.3
+  ```
+
+  Both containers are up. `inv-db` logs `database system is ready to accept connections`, but `inv-api`
+  keeps logging:
+
+  ```
+  could not translate host name "inv-db" to address: Name or service not known
+  ```
+
+  The same image and the same `DB_HOST=inv-db` worked for a year on the old host. The firewall is not
+  involved: this is name resolution, not a blocked connection.
+prompt: >-
+  Before you change start.sh, which one command shows the Docker network both containers are attached to,
+  with every container on it and its IP address?
+accepted:
+  - exact: docker network inspect bridge
+  - regex: '^docker network inspect (?:(?:-f|--format)[ =]([''"]?)\{\{ ?(?:json )?\.containers ?\}\}\1 bridge|bridge(?: (?:-f|--format)[ =]([''"]?)\{\{ ?(?:json )?\.containers ?\}\}\2| -v| --verbose)?)$'
+    display: docker network inspect -f '{{json .Containers}}' bridge
+hints:
+  - Compose put the containers on a network it created for the project. Look at what start.sh does, or does not, say about networks.
+  - A container started with no --network option is attached to Docker's default network, and that network has a fixed name.
+  - Inspect the default network by its name; its Containers section lists every attached container and its address.
+explanation: |
+  Neither `docker run` in `start.sh` has `--network`, so both containers sit on Docker's **default**
+  network, called `bridge`. `docker network inspect bridge` shows its subnet and, under `Containers`,
+  both `inv-api` and `inv-db` with their IP addresses: they can reach each other by IP, but not by name.
+
+  The reason is the difference this proves: the default `bridge` network has **no embedded DNS** for
+  container names; only user-defined networks get Docker's resolver at `127.0.0.11`. Compose always
+  creates a user-defined network for a project, which is why the same image worked on the old host.
+
+  Fix it without relying on IPs (which change on every restart):
+
+  ```
+  docker network create inventory
+  docker network connect inventory inv-db
+  docker network connect inventory inv-api
+  ```
+
+  and add `--network inventory` to both `docker run` lines in `start.sh` so it survives the next
+  recreate. Then `docker exec inv-api getent hosts inv-db` should return the database's address. Avoid the
+  legacy `--link` option.
+follow_up:
+  - Default bridge versus user-defined bridge networks
+  - Docker's embedded DNS server (127.0.0.11)
+  - What docker compose creates for a project

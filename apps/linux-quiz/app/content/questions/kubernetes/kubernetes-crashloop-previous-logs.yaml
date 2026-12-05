@@ -1,0 +1,50 @@
+slug: kubernetes-crashloop-previous-logs
+title: Checkout pods are in CrashLoopBackOff and the logs look clean
+category: kubernetes
+difficulty: beginner
+severity: SEV-2
+environment:
+  cluster: k8s-prod-2
+  namespace: shop
+  workload: deployment checkout-api (2 replicas, container checkout-api)
+  kubectl context default namespace: default
+  last change: checkout-api v3.2.1 deployed at 09:40
+incident: |
+  Since checkout-api v3.2.1 was deployed, customers cannot pay. `kubectl get pods -n shop` shows:
+
+  ```
+  NAME                            READY   STATUS             RESTARTS      AGE
+  checkout-api-6f9c4d8b7-x2kqp    0/1     CrashLoopBackOff   9 (41s ago)   22m
+  checkout-api-6f9c4d8b7-hw7rn    0/1     CrashLoopBackOff   9 (12s ago)   22m
+  ```
+
+  A colleague ran `kubectl logs checkout-api-6f9c4d8b7-x2kqp -n shop` and got only two lines:
+  `Starting checkout-api v3.2.1` and `Loading configuration from /etc/checkout/app.yaml`. No error,
+  no stack trace. Every container lives about 20 seconds before it dies.
+prompt: What do you run to read the output of the checkout-api-6f9c4d8b7-x2kqp container that actually crashed?
+accepted:
+  - exact: kubectl logs checkout-api-6f9c4d8b7-x2kqp -n shop --previous
+  - exact: kubectl logs checkout-api-6f9c4d8b7-x2kqp -n shop -p
+  - regex: '^(?=.* (?:-p|--previous(?:=true)?)(?: |$))(?=.* (?:-n ?|--namespace[= ])shop(?: |$))kubectl(?: (?:-n ?|--namespace[= ])shop)? logs(?: (?:-n ?|--namespace[= ])shop| -p| --previous(?:=true)?| -c ?checkout-api| --container[= ]checkout-api| --tail[= ]?\d+| --timestamps(?:=true)?)* (?:(?:pods?/)?checkout-api-6f9c4d8b7-x2kqp|(?:deploy|deployments?)/checkout-api)(?: (?:-n ?|--namespace[= ])shop| -p| --previous(?:=true)?| -c ?checkout-api| --container[= ]checkout-api| --tail[= ]?\d+| --timestamps(?:=true)?)*$'
+    display: kubectl logs -n shop pod/checkout-api-6f9c4d8b7-x2kqp -c checkout-api --previous
+hints:
+  - The pod has restarted nine times. Which container instance did your colleague's command read from?
+  - In CrashLoopBackOff, kubectl logs shows the current container, which has just started and has not failed yet. The kubelet keeps the log of the one before it.
+  - kubectl logs has a flag that reads the previous, terminated instance of the container. Keep the namespace.
+explanation: |
+  `kubectl logs checkout-api-6f9c4d8b7-x2kqp -n shop --previous` (or `-p`) prints the log of the
+  **previous, terminated** instance of the container. Without it you read the container that was
+  started a few seconds ago and has not reached the point where it fails, which is why the log looked clean.
+
+  What to look for at the end of the previous log:
+
+  - A stack trace or fatal error, such as a missing setting or an unreachable database: the real cause.
+  - The log stops mid-line with no error: the process was probably killed from outside. Check
+    `Last State` in `kubectl describe pod` for `OOMKilled` (exit code 137) or a failing liveness probe.
+
+  The kubelet keeps only the current and one previous container log per container, so read it now. Once
+  the cause is clear, fix the config or roll back with `kubectl rollout undo deployment/checkout-api -n shop`.
+follow_up:
+  - Why CrashLoopBackOff waits longer between restarts each time
+  - Reading Last State and exit codes in kubectl describe pod
+  - Shipping container logs off the node so they survive restarts

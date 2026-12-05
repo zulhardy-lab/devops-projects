@@ -1,0 +1,61 @@
+slug: kubernetes-drain-blocked-pdb
+title: A node drain loops forever during the cluster upgrade
+category: kubernetes
+difficulty: advanced
+severity: SEV-3
+environment:
+  cluster: k8s-prod-1 (6 worker nodes, upgrade window open)
+  namespace: search
+  workload: statefulset es-data (3 replicas, Elasticsearch)
+  node being drained: k8s-wrk-02
+  kubectl context default namespace: default
+  last change: k8s-wrk-05 drained and upgraded 40 minutes ago
+incident: |
+  You are upgrading the worker nodes one by one. `k8s-wrk-05` was drained, upgraded and uncordoned 40
+  minutes ago. Now `kubectl drain k8s-wrk-02 --ignore-daemonsets --delete-emptydir-data` has been
+  printing this for 15 minutes:
+
+  ```
+  evicting pod search/es-data-2
+  error when evicting pods/"es-data-2" -n "search" (will retry after 5s): Cannot evict pod as it would violate the pod's disruption budget.
+  ```
+
+  `kubectl get pods -n search -o wide` shows:
+
+  ```
+  NAME        READY   STATUS    RESTARTS   AGE   NODE
+  es-data-0   1/1     Running   0          9d    k8s-wrk-03
+  es-data-1   0/1     Running   0          38m   k8s-wrk-01
+  es-data-2   1/1     Running   0          9d    k8s-wrk-02
+  ```
+
+  A colleague suggests `--disable-eviction` to finish the window on time.
+prompt: Before anyone forces anything, what do you run to see the budget that refuses the eviction and how many disruptions it allows right now?
+accepted:
+  - exact: kubectl get pdb -n search
+  - exact: kubectl describe pdb -n search
+  - regex: '^(?=.*(?:-n ?|--namespace[= ])search(?: |$))kubectl(?: (?:-n ?|--namespace[= ])search)? (?:get|describe)(?: (?:-n ?|--namespace[= ])search)? (?:pdb|poddisruptionbudgets?)(?:/es-data)?(?: (?:-n ?|--namespace[= ])search| es-data| (?:-o ?|--output[= ])(?:wide|yaml|json))*$'
+    display: kubectl get poddisruptionbudget es-data -n search -o yaml
+  - regex: '^kubectl get (?:pdb|poddisruptionbudgets?)(?: (?:-o ?|--output[= ])wide)? (?:-a|--all-namespaces(?:=true)?)(?: (?:-o ?|--output[= ])wide)?$'
+    display: kubectl get pdb -A
+hints:
+  - The drain is not broken; it uses the Eviction API, which asks permission before removing each pod. Something in the search namespace says no.
+  - That something counts how many of the selected pods are Ready right now. Look at es-data-1, the pod that moved when k8s-wrk-05 was drained.
+  - List the PodDisruptionBudgets in the namespace of the refused pod and read their ALLOWED DISRUPTIONS column.
+explanation: |
+  `kubectl get pdb -n search` lists the PodDisruptionBudgets, with **MIN AVAILABLE** / **MAX UNAVAILABLE**
+  and **ALLOWED DISRUPTIONS**. `kubectl drain` evicts pods through the Eviction API, which refuses any
+  eviction that would push the matching pods below the budget, and drain retries for ever.
+
+  What to look for: a budget such as `es-data` with `MIN AVAILABLE 2` and `ALLOWED DISRUPTIONS 0`.
+  Only two of the three pods are Ready: `es-data-1` was evicted from k8s-wrk-05, restarted on k8s-wrk-01
+  38 minutes ago and is still not Ready, probably because it is recovering shards. Evicting `es-data-2`
+  now would leave one Ready data node, so the budget is protecting you exactly as designed.
+
+  The safe next step is to find out why `es-data-1` is not Ready (`kubectl describe pod es-data-1 -n search`,
+  cluster health `_cluster/health`) and wait for it; the drain then continues by itself. `--disable-eviction`
+  or deleting the PDB would bypass the budget and could take the cluster red or lose data.
+follow_up:
+  - How the Eviction API and PodDisruptionBudgets interact
+  - minAvailable versus maxUnavailable
+  - Upgrading nodes under stateful workloads

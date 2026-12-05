@@ -5,3 +5,52 @@ docker-container-exits:
   - docker restart billing-api
   - docker logs
   - docker logs payments-api
+docker-port-not-published:
+  - docker ps
+  - docker port
+  - docker port shop-api
+  - docker logs shop-web
+  - ss -tlnp
+  - docker inspect shop-web
+docker-system-df-build-host:
+  - docker system prune
+  - du -sh /var/lib/docker
+  - docker images
+  - docker ps -s
+  - docker system info
+  - docker df
+docker-exit-137-oom-killed:
+  - docker logs report-worker
+  - docker stats report-worker
+  - docker inspect -f '{{.State.ExitCode}}' report-worker
+  - docker inspect -f '{{.State.OOMKilled}}' report-api
+  - docker events
+  - docker ps -a
+docker-healthcheck-unhealthy:
+  - docker logs ledger-api
+  - docker ps --filter name=ledger-api
+  - docker inspect -f '{{.State.Status}}' ledger-api
+  - docker inspect -f '{{.Config.Healthcheck}}' ledger-api
+  - curl http://localhost:8080/healthz
+  - docker restart ledger-api
+docker-bind-mount-uid:
+  - id
+  - ls -ln /srv/media
+  - docker exec media-worker ls -l /data
+  - docker exec -u 0 media-worker id
+  - docker inspect media-worker
+  - docker exec media-api id
+docker-default-bridge-no-dns:
+  - docker network ls
+  - docker network inspect host
+  - docker network inspect inventory
+  - docker inspect inv-api
+  - docker exec inv-api ping inv-db
+  - docker network inspect
+docker-restart-keeps-old-image:
+  - docker images --digests
+  - docker inspect -f '{{.Config.Image}}' pricing-api
+  - docker image inspect registry.internal/pricing:2.1
+  - docker ps
+  - docker pull registry.internal/pricing:2.1
+  - docker inspect pricing-api

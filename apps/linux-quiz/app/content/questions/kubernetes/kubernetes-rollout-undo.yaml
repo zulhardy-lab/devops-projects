@@ -1,0 +1,55 @@
+slug: kubernetes-rollout-undo
+title: A release broke the storefront; roll it back now
+category: kubernetes
+difficulty: beginner
+severity: SEV-1
+environment:
+  cluster: k8s-prod-eu
+  namespace: storefront
+  workload: deployment storefront-web (6 replicas)
+  kubectl context default namespace: default
+  last change: image v2.14.0 rolled out 6 minutes ago
+incident: |
+  Six minutes after `storefront-web` v2.14.0 finished rolling out in namespace `storefront`, the 5xx
+  rate on the shop front jumped from 0.1% to 38%. The rollout completed normally and all six pods are
+  Running and Ready, but the new version throws errors on every product page. The incident commander
+  says: roll back first, debug later.
+
+  `kubectl rollout history deployment/storefront-web -n storefront` shows:
+
+  ```
+  REVISION  CHANGE-CAUSE
+  5         image v2.13.1
+  6         image v2.13.2
+  7         image v2.14.0
+  ```
+
+  v2.13.2 ran without problems for two weeks.
+prompt: What single command puts storefront-web back on the revision it ran before this release?
+accepted:
+  - exact: kubectl rollout undo deployment/storefront-web -n storefront
+  - exact: kubectl rollout undo deployment/storefront-web -n storefront --to-revision=6
+  - regex: '^(?=.*(?:-n ?|--namespace[= ])storefront(?: |$))kubectl(?: (?:-n ?|--namespace[= ])storefront)? rollout(?: (?:-n ?|--namespace[= ])storefront)? undo(?: (?:-n ?|--namespace[= ])storefront| --to-revision[= ]6)* (?:deploy|deployments?)(?:/| )storefront-web(?: (?:-n ?|--namespace[= ])storefront| --to-revision[= ]6)*$'
+    display: kubectl -n storefront rollout undo deploy/storefront-web
+hints:
+  - You do not need to edit any YAML or remember the old image tag; the deployment keeps its previous revisions.
+  - Every change to a deployment's pod template creates a new ReplicaSet, and kubectl rollout can switch back to an older one.
+  - Use the kubectl rollout subcommand that reverts to the previous revision, and give the namespace.
+explanation: |
+  `kubectl rollout undo deployment/storefront-web -n storefront` rolls the deployment back to its previous
+  revision (6, image v2.13.2). The old ReplicaSet still exists, so Kubernetes simply scales it up and the
+  v2.14.0 one down, with the deployment's normal rolling-update rules. `--to-revision=6` does the same
+  thing explicitly.
+
+  What to look for next:
+
+  - `kubectl rollout status deployment/storefront-web -n storefront` waits until the rollback is complete.
+  - The 5xx rate should fall as the old pods take traffic.
+  - `kubectl rollout history` now shows revision 8 (a copy of 6); revision 6 disappears from the list.
+
+  Rolling back with kubectl changes the live object only. If the deployment is managed by Git (Argo CD,
+  Flux, a pipeline), revert the change there too, or the next sync will bring v2.14.0 back.
+follow_up:
+  - How ReplicaSets and revisionHistoryLimit make rollbacks possible
+  - Recording a change cause with the kubernetes.io/change-cause annotation
+  - Rollbacks under GitOps
