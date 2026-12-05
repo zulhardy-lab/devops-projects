@@ -48,3 +48,23 @@ def make_question(slug: str | None = None, difficulty: str = "beginner", categor
                                       sort_order=i))
     db.session.flush()
     return question
+
+
+def sync_real_content() -> None:
+    """Load the real question files into the test database."""
+    from pathlib import Path
+
+    from linux_quiz.services.content_loader import load_all, sync
+
+    sync(load_all(Path(__file__).resolve().parent.parent / "app" / "content"))
+
+
+def give_progress(user: User, question: Question, best_status: str, best_points: int) -> None:
+    """A best-result row, as if the user had finished the question."""
+    from linux_quiz.models import QuestionProgress
+
+    now = datetime.now(timezone.utc)
+    db.session.add(QuestionProgress(user_id=user.id, question_id=question.id, best_status=best_status,
+                                    best_points=best_points, last_attempted_at=now,
+                                    first_completed_at=now if best_status == "solved" else None))
+    db.session.flush()

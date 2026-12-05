@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% from "components/macros.html" import badge %}
+{% set active_nav = "bank" %}
+{% block title %}Question bank{% endblock %}
+{% block breadcrumb %}Learning / <span class="current">Question bank</span>{% endblock %}
+{% macro chip(label, key, value, current) -%}
+<a class="filter-chip{% if current == value %} active{% endif %}" href="{{ filter_url(key, value) }}"{% if current == value %} aria-current="true"{% endif %}>{{ label }}</a>
+{%- endmacro %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-end gap-3 flex-wrap">
+  <div>
+    <h1 class="page-title">Question bank</h1>
+    <div class="text-muted-ltq">{{ total }} incidents · {{ counts["beginner"] }} beginner, {{ counts["intermediate"] }} intermediate, {{ counts["advanced"] }} advanced</div>
+  </div>
+  <div class="metric-label">showing {{ rows | length }}</div>
+</div>
+
+<div class="filters">
+  <div class="filter-row"><span class="metric-label">Category</span>
+    {{ chip("All", "category", "", category) }}
+    {% for c in categories %}{{ chip(c.name, "category", c.slug, category) }}{% endfor %}
+  </div>
+  <div class="filter-row"><span class="metric-label">Difficulty</span>
+    {{ chip("All", "difficulty", "", difficulty) }}
+    {% for d in difficulties %}{{ chip(d.capitalize(), "difficulty", d, difficulty) }}{% endfor %}
+    <span class="metric-label ms-3">Status</span>
+    {{ chip("All", "status", "", status) }}
+    {% for s in statuses %}{{ chip(s.capitalize(), "status", s, status) }}{% endfor %}
+  </div>
+</div>
+
+<section class="card-ltq table-card">
+  {% if rows %}
+  <div class="table-responsive">
+    <table class="table table-ltq mb-0">
+      <thead><tr><th>Status</th><th>Incident</th><th>Category</th><th>Difficulty</th><th>Best XP</th><th>Play</th></tr></thead>
+      <tbody>
+        {% for r in rows %}
+        <tr>
+          <td><span class="status-{{ r.status }}">{{ {"new": "○", "solved": "✓", "failed": "✗", "skipped": "↷"}[r.status] }} {{ r.status.capitalize() }}</span></td>
+          <td>{{ r.question.title }}</td>
+          <td class="text-muted-ltq">{{ r.question.category.name }}</td>
+          <td>{{ badge(r.question.difficulty.capitalize(), tones[r.question.difficulty]) }}</td>
+          <td class="mono">{{ r.best if r.best is not none else "—" }}</td>
+          <td class="text-nowrap"><a href="{{ url_for('play.question', slug=r.question.slug, mode='study') }}">Study</a> · <a href="{{ url_for('play.question', slug=r.question.slug, mode='incident') }}">Incident</a></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="text-muted-ltq p-2">No questions match these filters.</div>
+  {% endif %}
+</section>
+{% endblock %}

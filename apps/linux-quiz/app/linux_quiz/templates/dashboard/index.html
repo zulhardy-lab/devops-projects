@@ -1,10 +1,115 @@
 {% extends "base.html" %}
+{% from "components/macros.html" import badge, metric_card, progress_bar %}
 {% set active_nav = "dashboard" %}
 {% block title %}Dashboard{% endblock %}
 {% block content %}
-<div>
-  <div class="eyebrow text-green">Linux Troubleshooting Academy</div>
-  <h1 class="h3 mt-2 mb-1">What's broken today?</h1>
-  <p class="text-muted-ltq mb-0">Realistic Linux incidents: read the symptoms, type the command you would run.</p>
+<div class="d-flex justify-content-between align-items-end gap-3 flex-wrap">
+  <div>
+    <div class="eyebrow text-green">Rank {{ summary.rank.number }} · {{ summary.rank.name }}</div>
+    <h1 class="page-title">{% if summary.completed %}Welcome back. {% endif %}What's broken today?</h1>
+    <div class="text-muted-ltq">{% if shell.guest_label == "not saved yet" %}Start any question and your progress is saved to this browser.{% else %}Your progress is saved to this browser's guest account.{% endif %}</div>
+  </div>
+  {% if recommended %}
+  <a class="btn btn-ltq-primary btn-lg-ltq" href="{{ url_for('play.question', slug=recommended.slug, mode='study') }}">{% if summary.completed %}Continue where you left off{% else %}Start your first incident{% endif %} →</a>
+  {% endif %}
+</div>
+
+<div class="metrics">
+  {{ metric_card("Total score", "{:,}".format(summary.total_score), "XP", "green") }}
+  {{ metric_card("Current streak", summary.day_streak, "days · best " ~ summary.longest_day_streak) }}
+  {{ metric_card("Questions completed", summary.completed, "/ " ~ active_questions) }}
+  {{ metric_card("Solved without hints", summary.no_hint_pct, "%") }}
+</div>
+
+<div class="dash-grid">
+  <section class="card-ltq card-stack">
+    <div class="card-head">
+      <h2 class="side-title mb-0">Recommended for you</h2>
+      {% if weakest %}<span class="metric-label">Weakest area: {{ weakest.name }}</span>{% endif %}
+    </div>
+    {% if recommended %}
+    <div class="recommend-box">
+      <div class="d-flex gap-2">{{ badge(recommended.category.name, "purple") }}{{ badge(recommended.difficulty.capitalize(), tones[recommended.difficulty]) }}</div>
+      <div class="recommend-title">{{ recommended.title }}</div>
+      <div class="text-muted-ltq">{{ recommended.prompt }}</div>
+    </div>
+    <div class="d-flex flex-wrap gap-2">
+      <a class="btn btn-ltq-primary" href="{{ url_for('play.question', slug=recommended.slug, mode='study') }}">Study it · up to {{ max_points(recommended.difficulty, "study") }} XP</a>
+      <a class="btn btn-ltq-outline" href="{{ url_for('play.question', slug=recommended.slug, mode='incident') }}">Incident Mode · up to {{ max_points(recommended.difficulty, "incident") }} XP</a>
+    </div>
+    {% else %}
+    <p class="text-muted-ltq mb-0">You've solved every question. Replay any of them from the <a href="{{ url_for('bank.index') }}">question bank</a> to improve a score.</p>
+    {% endif %}
+  </section>
+
+  <section class="card-ltq card-stack">
+    <div class="card-head">
+      <h2 class="side-title mb-0">Rank progress</h2>
+      <span class="metric-label mono">{{ summary.rank.number }} of 7</span>
+    </div>
+    <div class="d-flex align-items-center gap-3">
+      <div class="rank-badge mono">R{{ summary.rank.number }}</div>
+      <div>
+        <div class="fw-semibold">{{ summary.rank.name }}</div>
+        <div class="metric-label">{% if summary.next_rank %}Next: {{ summary.next_rank.name }}{% else %}Top rank reached{% endif %}</div>
+      </div>
+    </div>
+    {% if summary.next_rank %}
+    <div>
+      <div class="bar-label"><span>Score</span><span class="mono">{{ "{:,}".format(summary.total_score) }} / {{ "{:,}".format(summary.next_rank.min_score) }} XP</span></div>
+      {{ progress_bar(score_pct, "green", "Score toward next rank") }}
+    </div>
+    <div>
+      <div class="bar-label"><span>Challenges completed</span><span class="mono">{{ summary.completed }} / {{ summary.next_rank.min_solved }}</span></div>
+      {{ progress_bar(solved_pct, "blue", "Completed challenges toward next rank") }}
+    </div>
+    <div class="metric-label">A rank needs both: the score and the completed challenges.</div>
+    {% endif %}
+  </section>
+</div>
+
+<div class="dash-grid">
+  <section class="card-ltq card-stack">
+    <div class="card-head">
+      <h2 class="side-title mb-0">Category performance</h2>
+      <a href="{{ url_for('progress.index') }}">Full analytics →</a>
+    </div>
+    <div class="cat-bars">
+      {% for c in categories %}
+      <div class="cat-bar"><span>{{ c.name }}</span>{{ progress_bar(c.mastery_pct, "green" if c.label == "strong" else "red" if c.label == "weak" else "blue", c.name ~ " mastery") }}<span class="mono text-muted-ltq">{{ c.mastery_pct }}%</span></div>
+      {% endfor %}
+    </div>
+  </section>
+
+  <div class="card-column">
+    <section class="card-ltq strong-weak">
+      <div>
+        <h2 class="side-title">Strong areas</h2>
+        {% for c in strong %}<div class="text-green">✓ <span class="text-body">{{ c.name }}</span></div>{% else %}<div class="metric-label">Solve 3 in a category to see it here.</div>{% endfor %}
+      </div>
+      <div>
+        <h2 class="side-title">Needs work</h2>
+        {% for c in weak %}<div class="text-red">✗ <span class="text-body">{{ c.name }}</span></div>{% else %}<div class="metric-label">Nothing flagged yet.</div>{% endfor %}
+      </div>
+    </section>
+
+    {% if daily %}
+    <section class="card-ltq card-stack">
+      <h2 class="side-title mb-0">Daily challenge</h2>
+      <div class="fw-semibold">{{ daily.title }}</div>
+      <div class="metric-label">{{ daily.category.name }} · {{ daily.difficulty.capitalize() }} · resets in {{ daily_resets_in }}</div>
+      <div><a class="btn btn-ltq-outline btn-sm" href="{{ url_for('play.question', slug=daily.slug, mode='study') }}">Start challenge</a></div>
+    </section>
+    {% endif %}
+
+    <section class="card-ltq card-stack">
+      <h2 class="side-title mb-0">Recent activity</h2>
+      {% for a in recent %}
+      <div class="activity-row"><span>{{ result_titles[a.status] }} <a href="{{ url_for('play.question', slug=a.question.slug, mode=a.mode, attempt=a.id) }}">{{ a.question.title }}</a></span><span class="mono {{ 'text-green' if a.points else 'text-muted-ltq' }}">+{{ a.points }}</span></div>
+      {% else %}
+      <div class="metric-label">Nothing yet. Your finished questions show up here.</div>
+      {% endfor %}
+    </section>
+  </div>
 </div>
 {% endblock %}
