@@ -4,6 +4,17 @@
 
 ### Changed
 
+- linux-quiz's database is a CloudNativePG `Cluster` with **two instances on different workers**
+  (`k8s/10-db-cluster.yaml`, replacing the single-pod StatefulSet and its Service). **Why:** in UAT, shutting down
+  the worker that held the only PostgreSQL pod took the app down until the worker came back; a `local-path`
+  volume can't move. **Behavior:** synchronous replication (`any 1`, `dataDurability: preferred`); losing the
+  primary's worker promotes the standby and the app reconnects through `linux-quiz-pg-rw` (`connect_timeout=5`).
+  The password is the operator's Secret `linux-quiz-pg-app`, so `apps/linux-quiz/generated-secrets` is removed.
+  `scripts/deploy.sh` waits for every Cluster in the namespace to be Ready (300 s) before the app rollout.
+  **Constraints:** needs private-homelab#13 (operator, deployer RBAC, admission policy `homelab-app-postgres`)
+  applied first. The old StatefulSet, Service, PVC and Secret are removed by a platform admin (runbook in the app's
+  README). No backups yet. Proposal: `docs/superpowers/specs/2026-12-05-linux-quiz-db-ha-proposal.md`.
+
 - linux-quiz deploys are switched on (`apps/linux-quiz/deploy.disabled` removed). Behavior: merging to `main` now
   onboards it, deploys UAT, then waits for PRD approval; the first deploy to each environment creates the Secret
   `linux-quiz-db`. Constraints: needs private-homelab's create-only Secret permission for `homelab-app-deployer`
