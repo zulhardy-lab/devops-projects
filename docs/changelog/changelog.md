@@ -4,11 +4,6 @@
 
 ### Changed
 
-- linux-quiz deploys are switched on (`apps/linux-quiz/deploy.disabled` removed). Behavior: merging to `main` now
-  onboards it, deploys UAT, then waits for PRD approval; the first deploy to each environment creates the Secret
-  `linux-quiz-db`. Constraints: needs private-homelab's create-only Secret permission for `homelab-app-deployer`
-  (private-homelab#12, applied by `homelab.yml` on 2026-12-05) and the generated-secrets deploy step.
-
 - The `apps` pipeline's `onboarded` job checks out `scripts/onboard-app.sh` and its template from
   `zulhardy-lab/private-homelab` (was `homelab-V2`), the platform repo that runs the cluster and OpenBao. Both repos
   are public and the two files were identical when this changed, so onboarding behaves the same. `AGENTS.md`, the

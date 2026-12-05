@@ -14,6 +14,9 @@ first, and earn XP for solving it without hints. Built with Flask, PostgreSQL an
 Design: [docs/superpowers/specs/2026-12-04-linux-quiz-design.md](../../docs/superpowers/specs/2026-12-04-linux-quiz-design.md).
 Plan: [docs/superpowers/plans/2026-12-04-linux-quiz.md](../../docs/superpowers/plans/2026-12-04-linux-quiz.md).
 
+> **Deploying is switched off** (`deploy.disabled`) until a private-homelab permission change is applied; see
+> [Kubernetes](#kubernetes).
+
 ## Run it locally
 
 With Docker Compose (Postgres plus the app on <http://localhost:8080>):
@@ -83,6 +86,9 @@ add a second proxy without changing `ProxyFix` in `linux_quiz/__init__.py`.
   `scripts/deploy.sh` creates it with a random value on the first deploy to each environment and never replaces it
   (the deploy accounts may create Secrets but can't read, change or delete them). Postgres and the app read it with
   `secretKeyRef`. To change the password you'd have to change it in PostgreSQL too, so it's a manual job.
+
+Deploying is off until private-homelab lets deploy accounts create Secrets (its `homelab-app-deployer` role) and
+`homelab.yml` has applied that. Then delete `deploy.disabled`.
 
 ## Writing questions
 
