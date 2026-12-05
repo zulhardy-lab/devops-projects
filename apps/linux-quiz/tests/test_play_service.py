@@ -181,3 +181,32 @@ def test_study_only_actions_refused_in_incident(ctx):
     with pytest.raises(play.NotAllowedInMode):
         play.skip(attempt, NOW)
     assert db.session.get(Attempt, attempt.id).status == "open"
+
+
+def _closed_by_another_request(attempt, status="solved", points=150):
+    """What a concurrent request has already committed, while this one still holds the attempt as open."""
+    from sqlalchemy import update
+    from sqlalchemy.orm.attributes import set_committed_value
+    db.session.execute(update(Attempt).where(Attempt.id == attempt.id)
+                       .values(status=status, points=points, score_delta=points, finished_at=NOW)
+                       .execution_options(synchronize_session=False))
+    db.session.commit()
+    for name, value in (("status", "open"), ("points", 0), ("score_delta", 0), ("finished_at", None)):
+        set_committed_value(attempt, name, value)  # as the second request read it, before the first committed
+    assert attempt.status == "open"
+
+
+@pytest.mark.parametrize("action", ["submit", "reveal", "skip"])
+def test_concurrent_close_is_counted_once(ctx, action):
+    user, question = ctx
+    attempt = play.start(user, question, "study", NOW)
+    _closed_by_another_request(attempt)
+    if action == "submit":
+        result = play.submit(attempt, "free -h", NOW)
+    else:
+        result = getattr(play, action)(attempt, NOW)
+    assert (attempt.status, attempt.points, attempt.score_delta) == ("solved", 150, 150)
+    assert result.correct and result.points_awarded == 150
+    stats = db.session.get(UserStats, user.id)
+    assert (stats.answer_streak, stats.total_score) == (0, 0)  # this request added nothing
+    assert db.session.query(Submission).count() == 0

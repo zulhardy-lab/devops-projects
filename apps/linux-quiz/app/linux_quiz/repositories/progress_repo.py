@@ -31,7 +31,7 @@ def best_statuses(user_id: uuid.UUID) -> list[str]:
 
 def stats_for_update(user_id: uuid.UUID) -> UserStats:
     """The user's stats row, locked for the rest of the transaction (two tabs finishing at once)."""
-    return db.session.query(UserStats).filter_by(user_id=user_id).with_for_update().one()
+    return db.session.query(UserStats).filter_by(user_id=user_id).with_for_update().populate_existing().one()
 
 
 def last_submission(attempt_id: int) -> Submission | None:

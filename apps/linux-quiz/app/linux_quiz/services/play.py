@@ -105,8 +105,7 @@ def expire_if_due(attempt: Attempt, now: datetime) -> bool:
         return False
     if now <= _aware(attempt.deadline_at):
         return False
-    finish(attempt, "timed_out", now)
-    return True
+    return finish(attempt, "timed_out", now)
 
 
 def submit(attempt: Attempt, raw: str, now: datetime) -> SubmitResult:
@@ -123,7 +122,8 @@ def submit(attempt: Attempt, raw: str, now: datetime) -> SubmitResult:
         attempt.wrong_submissions += 1
         db.session.commit()
         return SubmitResult(correct=False, attempt=attempt, points_awarded=0, normalized=result.normalized)
-    finish(attempt, "solved", now)
+    if not finish(attempt, "solved", now):
+        return _stored(attempt)
     return SubmitResult(correct=True, attempt=attempt, points_awarded=attempt.points,
                         normalized=result.normalized)
 
@@ -153,8 +153,18 @@ def escalate(attempt: Attempt, now: datetime) -> SubmitResult:
     return _stored(attempt)
 
 
-def finish(attempt: Attempt, status: str, now: datetime) -> None:
-    """Close the attempt and update the best-score record and the user's running totals, in one transaction."""
+def finish(attempt: Attempt, status: str, now: datetime) -> bool:
+    """Close the attempt and update the best-score record and the user's running totals, in one transaction.
+
+    The attempt is claimed with a conditional UPDATE (status still 'open'), which waits for and then loses to a
+    concurrent request that closed it first (a double click, two tabs). The loser rolls back its own changes,
+    reloads the attempt and returns False, so an attempt is counted exactly once."""
+    claimed = (db.session.query(Attempt).filter(Attempt.id == attempt.id, Attempt.status == "open")
+               .update({"status": status}, synchronize_session=False))
+    if not claimed:
+        db.session.rollback()
+        db.session.refresh(attempt)
+        return False
     question = attempt.question
     stats = progress_repo.stats_for_update(attempt.user_id)
     attempt.status = status
@@ -193,3 +203,4 @@ def finish(attempt: Attempt, status: str, now: datetime) -> None:
         AnswerStreak(current=stats.answer_streak, longest=stats.longest_answer_streak), status)
     stats.answer_streak, stats.longest_answer_streak = answers.current, answers.longest
     db.session.commit()
+    return True
