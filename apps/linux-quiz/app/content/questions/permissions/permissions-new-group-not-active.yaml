@@ -1,0 +1,55 @@
+slug: permissions-new-group-not-active
+title: Added to the group, still denied
+category: permissions
+difficulty: beginner
+severity: SEV-4
+environment:
+  host: log-01
+  os: Ubuntu 24.04
+  role: central syslog server
+  account: priya
+  last change: usermod -aG adm priya, run by an admin 10 minutes ago
+incident: |
+  Priya, a new SRE, needs to read the system logs on `log-01`. An admin ran `usermod -aG adm priya` and
+  told her to go ahead, but in the SSH session she already had open:
+
+  ```
+  priya@log-01:~$ less /var/log/syslog
+  /var/log/syslog: Permission denied
+  priya@log-01:~$ ls -l /var/log/syslog
+  -rw-r----- 1 syslog adm 48211932 Dec  5 10:41 /var/log/syslog
+  ```
+
+  The admin checks `getent group adm` and Priya is listed. Group `adm` has read access to the file.
+prompt: In Priya's same shell, what do you run to see which groups that shell is actually running with?
+accepted:
+  - exact: id
+  - exact: id -a
+  - exact: groups
+  - exact: id -Gn
+  - exact: id -nG
+hints:
+  - The group database and a running process are two different things. Which one is checked when Priya opens the file?
+  - A process gets its group list when the user logs in, and keeps it until it exits.
+  - Run the short command that prints your own uid, gid and groups, with no user name.
+explanation: |
+  `id` with no argument prints the identity of the **current process**: its uid, primary gid and
+  supplementary groups. That is what the kernel checks when Priya opens a file.
+
+  ```
+  uid=1004(priya) gid=1004(priya) groups=1004(priya)
+  ```
+
+  What to look for:
+
+  - `adm` missing from `groups=`: the change is in `/etc/group`, but her shell got its group list when she
+    logged in, before `usermod` ran. `id priya` or `groups priya` would show `adm`, because with a user name
+    they read the group database, not the running shell, which is why the admin's check looked fine.
+  - `adm` present: then group membership is not the problem; look at the file's ACL or the directory.
+
+  The fix is to log out and back in (a new SSH session). `newgrp adm` starts a subshell with the group as
+  a quick workaround. Services need a restart for the same reason after their account joins a group.
+follow_up:
+  - Supplementary groups and when they are read
+  - id versus id user
+  - newgrp and sg

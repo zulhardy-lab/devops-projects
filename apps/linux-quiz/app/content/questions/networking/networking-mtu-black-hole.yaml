@@ -1,0 +1,51 @@
+slug: networking-mtu-black-hole
+title: Small queries work, large result sets hang over the new tunnel
+category: networking
+difficulty: intermediate
+severity: SEV-3
+environment:
+  host: etl-branch-01
+  os: Ubuntu 24.04
+  role: ETL host in the Leeds branch office
+  peer: dw-db-01, data warehouse in the main data centre
+  last change: branch link moved from MPLS to an IPsec tunnel on Saturday
+incident: |
+  Since the branch office link was moved to an IPsec tunnel on Saturday, the nightly ETL on
+  `etl-branch-01` hangs. Odd details:
+
+  - `ssh dw-db-01` logs in fine, but `ls -la /var/lib/dw/exports` (a long listing) freezes halfway.
+  - `SELECT 1` and small queries return at once; queries returning a few hundred rows hang forever.
+  - `ping dw-db-01` answers with no loss.
+
+  Nothing in between reports errors, and the tunnel is up. Both hosts use the default MTU of 1500 on their
+  interfaces.
+prompt: What ping do you run to dw-db-01 that sends a full-sized 1500-byte IP packet and forbids fragmenting it?
+accepted:
+  - exact: ping -M do -s 1472 dw-db-01
+  - regex: '^ping(?=.* -m ?do(?: |$))(?=.* -s ?1472(?: |$))(?: (?:-c ?\d+|-m ?do|-s ?1472|-4|-n|-w ?\d+))+ dw-db-01(?:\.\S+)?$'
+    display: ping -c 3 -M do -s 1472 dw-db-01
+hints:
+  - Small packets pass and large ones vanish, with no error anywhere. Think about the size limit of the new tunnel path compared to the old link.
+  - IPsec adds headers, so the path can carry less than 1500 bytes, and the ICMP messages that should report this may be blocked.
+  - Use ping with the option that sets the Don't Fragment bit and a payload size that, with 28 bytes of IP and ICMP headers, makes exactly 1500.
+explanation: |
+  `ping -M do -s 1472 dw-db-01` sends 1472 bytes of ICMP payload plus 8 bytes of ICMP header and 20
+  bytes of IP header, exactly 1500, with Don't Fragment set. Normal ping uses tiny 64-byte packets, so it
+  succeeds even when big ones are lost.
+
+  What to look for:
+
+  - **Replies**: the path carries 1500-byte packets; the MTU is not the problem.
+  - **No replies at all** (100% loss) while plain ping works: a router on the path silently drops large
+    packets and the "fragmentation needed" ICMP never reaches you. This is a PMTU black hole, and it
+    matches the symptoms: the SSH handshake and small queries fit in small packets, large replies do not.
+  - **`message too long, mtu=1400`** or `Frag needed`: the path MTU is known and reported; lower sizes
+    until replies come back.
+
+  Find the real limit by lowering `-s` (1400, 1372, ...) or with `tracepath -n dw-db-01`. Fix it properly
+  on the tunnel (TCP MSS clamping on the IPsec gateways, or allow ICMP type 3 code 4 through), or as a
+  workaround lower the MTU on the hosts.
+follow_up:
+  - Path MTU discovery and why blocking all ICMP breaks it
+  - TCP MSS clamping on tunnels
+  - Using tracepath to find the path MTU

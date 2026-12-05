@@ -1,0 +1,56 @@
+slug: permissions-shared-dir-setgid
+title: Finance can't edit each other's reports
+category: permissions
+difficulty: intermediate
+severity: SEV-4
+environment:
+  host: files-01
+  os: Ubuntu 24.04
+  role: shared file server for the finance team
+  directory: /srv/reports (owner root, group finance, mode 770)
+  users: umask 002, each with a private primary group
+  last change: share moved from an old NAS last week
+incident: |
+  Since the finance share moved to `files-01`, people can open the folder but often cannot save changes
+  to a colleague's spreadsheet. Every member of `finance` is in the group, and the directory looks right:
+
+  ```
+  $ ls -ld /srv/reports
+  drwxrwx--- 2 root finance 4096 Dec  5 09:20 /srv/reports
+  $ ls -l /srv/reports
+  -rw-rw---- 1 omar  omar   88213 Dec  4 16:02 budget-2027.xlsx
+  -rw-rw---- 1 linh  linh   40110 Dec  5 08:47 forecast-q1.xlsx
+  -rw-rw---- 1 omar  finance 12004 Nov 27 10:15 headcount.xlsx
+  ```
+
+  The only file everyone can edit is one that came over from the old NAS. Files created since then
+  belong to their creator's private group.
+prompt: What single command on the directory makes files created in it from now on belong to the finance group?
+accepted:
+  - exact: chmod g+s /srv/reports
+  - regex: '^chmod (?:g\+s|2770|u=rwx,g=rwxs,o=) /srv/reports/?$'
+    display: chmod 2770 /srv/reports
+hints:
+  - A new file normally gets the primary group of the process that creates it, not the directory's group.
+  - One special mode bit on a directory changes that rule for files created inside it.
+  - Set the set-group-ID bit on /srv/reports.
+explanation: |
+  `chmod g+s /srv/reports` sets the **set-group-ID** bit on the directory (`ls -ld` then shows
+  `drwxrws---`). New files and subdirectories created inside it take the directory's group, `finance`,
+  instead of the creator's primary group, and new subdirectories inherit the bit too. `chmod 2770` is the
+  same in octal, starting from mode 770.
+
+  Why the files were wrong: on Ubuntu each user has a private primary group (`omar`, `linh`), and with
+  umask 002 their files are group-writable, but for the wrong group.
+
+  What to do next:
+
+  - Fix the files that already exist: `chgrp -R finance /srv/reports` and give any subdirectories the bit
+    with `find /srv/reports -type d -exec chmod g+s {} +`. Avoid `chmod -R g+s`, which also sets setgid on
+    the files.
+  - Check the umask of whatever writes there (Samba, an SFTP chroot) so files stay group-writable.
+  - If you need different rights per person, use a default ACL instead.
+follow_up:
+  - The setgid bit on directories
+  - umask and user private groups
+  - Default ACLs for shared folders

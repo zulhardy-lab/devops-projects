@@ -1,0 +1,65 @@
+slug: permissions-immutable-hosts
+title: Even root can't change /etc/hosts
+category: permissions
+difficulty: intermediate
+severity: SEV-3
+environment:
+  host: batch-07
+  os: RHEL 9
+  role: nightly batch worker
+  config management: Ansible, runs every 30 minutes
+  last change: a DNS outage last month was worked around on this host
+incident: |
+  The Ansible run against `batch-07` has failed every 30 minutes since this morning's change to the
+  hosts template:
+
+  ```
+  TASK [base : render /etc/hosts] ***
+  fatal: [batch-07]: FAILED! => {"msg": "... [Errno 1] Operation not permitted: b'/etc/hosts'"}
+  ```
+
+  As root on the host it is no better:
+
+  ```
+  # echo '10.8.1.20 queue-01' >> /etc/hosts
+  -bash: /etc/hosts: Operation not permitted
+  # ls -l /etc/hosts
+  -rw-r--r--. 1 root root 412 Nov  3 02:14 /etc/hosts
+  # touch /etc/hosts.test && rm /etc/hosts.test
+  #
+  ```
+
+  The root filesystem is writable, root can create and delete other files in `/etc`, and the mode and
+  owner of `/etc/hosts` look normal. During last month's DNS outage someone "pinned" this file.
+prompt: What do you run next on /etc/hosts to find what blocks even root from changing it?
+accepted:
+  - exact: lsattr /etc/hosts
+  - regex: '^lsattr(?: -[av]+)* /etc/hosts$'
+    display: lsattr -v /etc/hosts
+hints:
+  - Operation not permitted (EPERM) for root, on a writable filesystem, rules out the mode bits and a read-only mount.
+  - Some filesystems keep extra per-file flags that ls -l does not show and that apply to root too.
+  - List the file's extended attribute flags (the ones chattr sets).
+explanation: |
+  `lsattr /etc/hosts` lists the file's ext4/XFS **attribute flags**, which `ls -l` does not show:
+
+  ```
+  ----i----------------- /etc/hosts
+  ```
+
+  What to look for:
+
+  - `i` (**immutable**): nobody, including root, can modify, rename, delete or link to the file. Someone
+    ran `chattr +i /etc/hosts` during the outage so nothing could overwrite their fix.
+  - `a` (**append only**): the file can only be added to, so in-place rewrites fail.
+
+  Remove the flag with `chattr -i /etc/hosts` and rerun Ansible. Before that, check whether the pinned
+  entries are still needed, and put them in the Ansible template so the next run doesn't drop them. Search
+  for other pinned files with `lsattr -R /etc 2>/dev/null | grep -- '-i-'`.
+
+  If `lsattr` shows nothing, the next suspects are SELinux (`ausearch -m avc -ts recent`) and a security
+  agent that blocks writes.
+follow_up:
+  - The chattr immutable and append-only flags
+  - EPERM versus EACCES versus EROFS
+  - Finding other immutable files

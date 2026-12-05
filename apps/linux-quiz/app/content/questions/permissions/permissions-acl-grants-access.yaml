@@ -1,0 +1,64 @@
+slug: permissions-acl-grants-access
+title: A contractor can read the payment secrets
+category: permissions
+difficulty: intermediate
+severity: SEV-2
+environment:
+  host: pay-api-02
+  os: RHEL 9
+  role: payments API
+  file: /etc/payapi/secrets.env
+  account under review: ext-lena (contractor)
+incident: |
+  A security review found that the contractor account `ext-lena` on `pay-api-02` can read the payments
+  API secrets. Nobody can see why from the mode bits:
+
+  ```
+  $ ls -l /etc/payapi/secrets.env
+  -rw-r-----+ 1 root payapi 1187 Oct 14 11:20 /etc/payapi/secrets.env
+  $ id ext-lena
+  uid=5021(ext-lena) gid=5021(ext-lena) groups=5021(ext-lena)
+  $ sudo -u ext-lena head -1 /etc/payapi/secrets.env
+  DB_URL=postgres://payapi@db-pay-01/payments
+  ```
+
+  She is not root, not the owner and not in `payapi`, yet the read succeeds. `sudo -l` shows she has no
+  sudo rights. The security lead wants to know exactly what grants the access before anything is changed.
+prompt: What do you run to see what is granting ext-lena read access to this file?
+accepted:
+  - exact: getfacl /etc/payapi/secrets.env
+  - regex: '^getfacl(?: -[acenp]+)* (?:/etc/payapi/)?secrets\.env$'
+    display: getfacl -p /etc/payapi/secrets.env
+hints:
+  - Look closely at the end of the mode string in the ls output.
+  - That trailing character means the file has more entries than owner, group and other.
+  - Use the tool that prints a file's access control list.
+explanation: |
+  The `+` at the end of `-rw-r-----+` means the file has an **access control list**. ACL entries are
+  checked alongside the mode bits, so `ls -l` alone can hide who really has access. `getfacl` prints them:
+
+  ```
+  # file: etc/payapi/secrets.env
+  # owner: root
+  # group: payapi
+  user::rw-
+  user:ext-lena:r--
+  group::r--
+  mask::r--
+  other::---
+  ```
+
+  What to look for:
+
+  - Named `user:` and `group:` entries: here `user:ext-lena:r--` is the grant.
+  - `mask::`, which caps every named entry and the group entry. When an ACL exists, the group bits that
+    `ls -l` shows are the mask, not the owning group's rights.
+  - On a directory, `default:` entries, which new files inherit. Check the parent with
+    `getfacl /etc/payapi`: a default ACL there would put the entry back on the next file written.
+
+  Then remove just that entry with `setfacl -x u:ext-lena /etc/payapi/secrets.env` (or all ACLs with
+  `setfacl -b`), rotate the secrets she could read, and check the audit log for when the ACL was added.
+follow_up:
+  - POSIX ACLs and the mask entry
+  - Default ACLs on directories
+  - Auditing who changed a file's ACL

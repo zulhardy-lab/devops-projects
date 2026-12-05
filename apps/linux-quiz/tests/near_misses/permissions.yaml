@@ -5,3 +5,65 @@ permissions-script-denied:
   - ls -a
   - whoami
   - cat run.sh
+permissions-sudo-rule-mismatch:
+  - sudo -i
+  - sudo su -
+  - visudo
+  - cat /etc/sudoers
+  - id
+  - sudo -v
+permissions-new-group-not-active:
+  - id priya
+  - groups priya
+  - getent group adm
+  - grep adm /etc/group
+  - newgrp adm
+  - whoami
+permissions-restore-owned-by-root:
+  - chown gitea:gitea /var/lib/gitea/data
+  - chmod -R 777 /var/lib/gitea/data
+  - chown -R root:gitea /var/lib/gitea/data
+  - chmod -R 755 /var/lib/gitea/data
+  - chown -R gitea:gitea /var/lib/gitea/data/gitea.db
+permissions-ssh-dir-modes:
+  - chmod 777 /home/ci/.ssh
+  - chmod 600 /home/ci/.ssh
+  - chmod -R 777 /home/ci/.ssh
+  - chown -R ci:ci /home/ci/.ssh
+  - chmod 600 /home/ci/.ssh/authorized_keys
+  - restorecon -Rv /home/ci/.ssh
+permissions-shared-dir-setgid:
+  - chmod -R g+s /srv/reports
+  - chmod +t /srv/reports
+  - chgrp -R finance /srv/reports
+  - chmod 777 /srv/reports
+  - chmod 1770 /srv/reports
+  - umask 002
+permissions-acl-grants-access:
+  - ls -l /etc/payapi/secrets.env
+  - stat /etc/payapi/secrets.env
+  - lsattr /etc/payapi/secrets.env
+  - id ext-lena
+  - setfacl -b /etc/payapi/secrets.env
+  - ls -Z /etc/payapi/secrets.env
+permissions-immutable-hosts:
+  - chattr -i /etc/hosts
+  - ls -l /etc/hosts
+  - stat /etc/hosts
+  - getfacl /etc/hosts
+  - chmod 644 /etc/hosts
+  - mount -o remount,rw /
+permissions-selinux-moved-content:
+  - setenforce 0
+  - getenforce
+  - restorecon -Rv /var/www/html
+  - chmod -R 755 /var/www/html
+  - journalctl -u httpd
+  - tail /var/log/httpd/error_log
+permissions-capability-lost-on-upgrade:
+  - setcap cap_net_bind_service=+ep /usr/bin/node
+  - ls -l /usr/bin/node
+  - ss -tlnp
+  - capsh --print
+  - sysctl net.ipv4.ip_unprivileged_port_start
+  - id www-app

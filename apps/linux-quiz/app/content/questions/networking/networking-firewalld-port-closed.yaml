@@ -1,0 +1,64 @@
+slug: networking-firewalld-port-closed
+title: New search node answers locally but times out from the app servers
+category: networking
+difficulty: intermediate
+severity: SEV-3
+environment:
+  host: search-02
+  os: RHEL 9
+  role: OpenSearch node, HTTP API on 9200/tcp
+  firewall: firewalld (nftables backend)
+  last change: OpenSearch installed and started an hour ago
+incident: |
+  `search-02` was built from the standard RHEL 9 image and OpenSearch was installed on it an hour ago.
+  On the host everything looks right:
+
+  ```
+  $ ss -tlnp | grep 9200
+  LISTEN 0  4096  *:9200  *:*  users:(("java",pid=2214,fd=512))
+  $ curl -s localhost:9200 | head -3
+  {
+    "name" : "search-02",
+    "cluster_name" : "catalogue",
+  ```
+
+  From the application servers, `curl http://search-02:9200` hangs until it times out. SSH to the same host
+  works, and the network team confirms there is no ACL between the subnets. `iptables -L -n` on
+  `search-02` shows empty chains with policy ACCEPT.
+prompt: What do you run on search-02 to see which services and ports its active firewalld zone allows?
+accepted:
+  - exact: firewall-cmd --list-all
+  - regex: '^firewall-cmd(?: --zone[= ]\S+)? --list-all(?: --zone[= ]\S+)?$'
+    display: firewall-cmd --zone=public --list-all
+  - regex: '^firewall-cmd(?: --zone[= ]\S+)? --list-ports(?: --zone[= ]\S+)?$'
+    display: firewall-cmd --list-ports
+  - exact: nft list ruleset
+hints:
+  - A timeout from outside while localhost works points at something dropping packets on the way in, and SSH working shows it is selective.
+  - On RHEL 9 the firewall rules live in nftables, managed by a daemon, so empty iptables chains prove nothing.
+  - Ask the firewall daemon's command-line client to list everything configured for the default zone.
+explanation: |
+  `firewall-cmd --list-all` shows the default (active) zone: its interfaces, allowed services, ports and
+  rich rules. On RHEL 9 firewalld writes its rules into nftables, not into the legacy iptables tables, so
+  `iptables -L` shows empty chains even while firewalld drops traffic.
+
+  ```
+  public (active)
+    interfaces: ens192
+    services: cockpit dhcpv6-client ssh
+    ports:
+  ```
+
+  What to look for:
+
+  - **9200/tcp missing** from `ports:` (and no service covering it): firewalld drops the SYN, which is
+    exactly the timeout the app servers see. SSH works because `ssh` is in `services:`.
+  - **The interface is in a different zone** than you expected: check `firewall-cmd --get-active-zones`.
+
+  Open the port permanently and reload, ideally only for the app subnet:
+  `firewall-cmd --permanent --add-port=9200/tcp` (or a rich rule with a source), then
+  `firewall-cmd --reload`. `nft list ruleset` shows the same rules at the lower level.
+follow_up:
+  - firewalld zones, services and ports
+  - Runtime versus permanent firewalld changes
+  - Why iptables -L is empty on a firewalld host

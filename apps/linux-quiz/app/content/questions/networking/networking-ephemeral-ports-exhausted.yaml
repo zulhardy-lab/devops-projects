@@ -1,0 +1,54 @@
+slug: networking-ephemeral-ports-exhausted
+title: Price sync fails with "Cannot assign requested address"
+category: networking
+difficulty: intermediate
+severity: SEV-2
+environment:
+  host: price-sync-01
+  os: Ubuntu 24.04
+  role: worker pushing price updates to the internal pricing API
+  target: pricing-api.internal:8443, a single virtual IP
+  last change: HTTP client library upgraded on Tuesday
+incident: |
+  Since Tuesday's HTTP client library upgrade, the price sync worker on `price-sync-01` runs fine for a
+  few minutes after each restart and then starts failing thousands of requests per minute with:
+
+  ```
+  ConnectionError: [Errno 99] Cannot assign requested address
+  ```
+
+  CPU, memory and disk are fine, the pricing API is healthy, and other clients reach it without trouble.
+  The worker sends about 600 requests per second to the same address and port, and the release notes of
+  the new library mention that connection pooling is now opt-in.
+prompt: What do you run on price-sync-01 for a quick summary of how many sockets the host has, broken down by TCP state?
+accepted:
+  - exact: ss -s
+  - regex: '^ss -(?=[tan]*t)[tan]+ ?\| ?awk ''\{ ?print \$1 ?\}'' ?\| ?sort ?\| ?uniq -c(?: ?\| ?sort -r?n)?$'
+    display: "ss -tan | awk '{print $1}' | sort | uniq -c"
+hints:
+  - Errno 99 on connect means the kernel could not find a free local address and port pair for a new outgoing connection.
+  - Without connection reuse, every request opens a new connection, and every closed one lingers in a waiting state for a while.
+  - The socket statistics tool has a summary option that prints totals per state, including closed connections still waiting.
+explanation: |
+  `ss -s` prints socket totals in one screen, including the number of TCP connections in **TIME-WAIT**:
+
+  ```
+  TCP:   28441 (estab 12, closed 28390, orphaned 0, timewait 28388)
+  ```
+
+  What to look for:
+
+  - **timewait close to the size of the ephemeral port range** (`sysctl net.ipv4.ip_local_port_range`, by
+    default 32768-60999, about 28,000 ports). Every connection to the same destination address and port
+    needs a unique local port, and the side that closes first keeps it in TIME-WAIT for 60 seconds. At
+    600 new connections per second that is 36,000 ports in use, more than the range holds.
+  - A small timewait count instead points elsewhere, for example a leak of established connections
+    (high `estab`).
+
+  To confirm, count them per destination: `ss -tan state time-wait dst :8443 | wc -l`. The real fix is to
+  turn connection pooling (keep-alive) back on in the new library. As a stopgap, widen
+  `ip_local_port_range` or enable `net.ipv4.tcp_tw_reuse`; never use the removed `tcp_tw_recycle`.
+follow_up:
+  - TIME-WAIT and why it exists
+  - The ephemeral port range and the four-tuple
+  - Connection pooling and HTTP keep-alive

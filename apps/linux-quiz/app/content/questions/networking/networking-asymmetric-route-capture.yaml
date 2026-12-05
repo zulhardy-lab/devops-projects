@@ -1,0 +1,61 @@
+slug: networking-asymmetric-route-capture
+title: Reporting clients time out on the new second interface
+category: networking
+difficulty: advanced
+severity: SEV-3
+environment:
+  host: pg-report-01
+  os: RHEL 9
+  role: PostgreSQL 16 reporting database
+  interfaces: ens192 10.10.1.20/24 (default route via 10.10.1.1), ens224 10.50.0.20/24 (new)
+  clients: BI servers in 10.70.5.0/24, routed to 10.50.0.0/24 via 10.50.0.1
+  last change: ens224 added yesterday so BI traffic avoids the production network
+incident: |
+  Yesterday a second interface, `ens224` (10.50.0.20), was added to `pg-report-01`, and the BI servers'
+  connection string was changed to that address so their traffic stays off the production network. Since
+  then every BI connection times out:
+
+  ```
+  connection to server at "10.50.0.20", port 5432 failed: Connection timed out
+  ```
+
+  From a BI server, connecting to the old address 10.10.1.20 still works. On `pg-report-01`,
+  `ss -tlnp` shows PostgreSQL listening on `0.0.0.0:5432`, `firewall-cmd --list-all` allows
+  `postgresql` in the zone of both interfaces, and from 10.50.0.1 (the router on the new network)
+  `nc -zv 10.50.0.20 5432` succeeds. Nothing in the PostgreSQL log mentions the BI servers.
+prompt: What packet capture do you run on pg-report-01 to see on which interface the BI servers' SYNs arrive, and on which interface, if any, the replies leave?
+accepted:
+  - exact: tcpdump -ni any port 5432
+  - regex: '^tcpdump(?=.* -[a-z]*i ?any(?: |$))(?: (?:-[nevlq]+|-[nevlq]*i ?any|-c ?\d+|-s ?\d+))+ [''"]?(?:tcp )?port 5432[''"]?$'
+    display: tcpdump -nn -i any tcp port 5432
+hints:
+  - The router on the new network can connect but clients on another subnet cannot, so think about where the answer to a remote client goes, not only where the question arrives.
+  - The host has one default route. Look at the traffic itself, on both interfaces at once, to see the path of the request and the reply.
+  - Run the packet capture tool on the pseudo-interface that covers every interface, numeric output, filtered to the PostgreSQL port.
+explanation: |
+  `tcpdump -ni any port 5432` captures on all interfaces at once and, on RHEL 9's tcpdump, labels each
+  packet with its interface and direction. That is what you need for a routing question:
+
+  ```
+  ens224 In  IP 10.70.5.31.51544 > 10.50.0.20.5432: Flags [S], seq 1180...
+  ens192 Out IP 10.50.0.20.5432 > 10.70.5.31.51544: Flags [S.], seq 4021...
+  ```
+
+  What to look for:
+
+  - **SYN in on ens224, SYN-ACK out on ens192**: asymmetric routing. The reply's destination,
+    10.70.5.0/24, is not on any local subnet, so the kernel uses the default route via 10.10.1.1. The
+    production router or firewall never saw the SYN and drops the SYN-ACK as invalid. The router at
+    10.50.0.1 works because it is on ens224's own subnet.
+  - **SYN in on ens224 and no reply at all**: reverse path filtering (`net.ipv4.conf.ens224.rp_filter=1`)
+    drops the SYN because the route back to the source is not via ens224.
+  - **No SYN at all**: the problem is upstream, between the BI network and 10.50.0.1.
+
+  Confirm with `ip route get 10.70.5.31 from 10.50.0.20`. The fix is source-based policy routing: a
+  second routing table with a default via 10.50.0.1 and a rule `from 10.50.0.20 lookup` that table (in
+  NetworkManager, `ipv4.routing-rules` on the ens224 connection), or a specific route to 10.70.5.0/24
+  via 10.50.0.1.
+follow_up:
+  - Asymmetric routing and stateful firewalls
+  - Reverse path filtering (rp_filter)
+  - Policy routing with ip rule and multiple routing tables

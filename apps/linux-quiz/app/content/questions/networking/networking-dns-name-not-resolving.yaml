@@ -1,0 +1,54 @@
+slug: networking-dns-name-not-resolving
+title: Checkout cannot resolve the payment API
+category: networking
+difficulty: beginner
+severity: SEV-2
+environment:
+  host: app-checkout-02
+  os: Ubuntu 24.04
+  role: checkout web application
+  resolver: systemd-resolved, upstream DNS 10.0.0.53 and 10.0.0.54
+  last change: DHCP lease renewed on the office VLAN this morning
+incident: |
+  Since 09:40 every checkout on `app-checkout-02` fails. The application log is full of:
+
+  ```
+  curl: (6) Could not resolve host: api.payments.example.com
+  ```
+
+  The payment provider's status page is green, and the other checkout server is taking orders. On
+  `app-checkout-02`, `ping 203.0.113.25` (the API's published address) gets replies, so the network path
+  works. Only the name seems to be the problem.
+prompt: What do you run on app-checkout-02 to ask DNS directly for the address of api.payments.example.com?
+accepted:
+  - exact: dig +short api.payments.example.com
+  - exact: dig api.payments.example.com
+  - regex: '^dig(?: (?:\+[a-z]+|@\S+|-4|a))* api\.payments\.example\.com\.?(?: (?:\+[a-z]+|@\S+|a))*$'
+    display: dig api.payments.example.com A +short
+  - exact: nslookup api.payments.example.com
+  - exact: host api.payments.example.com
+  - exact: resolvectl query api.payments.example.com
+hints:
+  - The IP address answers, so look at the step before any connection is made, turning the name into an address.
+  - There is a DNS lookup tool that sends one query and prints the status, the answer and which server replied.
+  - Use the DNS lookup tool from the bind utilities with the API's host name as its argument.
+explanation: |
+  `dig api.payments.example.com` sends a single DNS query through the configured resolver and shows the
+  whole answer: the status, the records, which server replied and how long it took. `+short` prints only
+  the addresses. `nslookup`, `host` and `resolvectl query` do the same job.
+
+  What to look for:
+
+  - **`status: NOERROR` with an A record**: DNS works now. The failure was probably transient, or the
+    application caches a failed lookup; restart it and watch.
+  - **`status: NXDOMAIN`**: the resolver says the name does not exist. Typo, wrong search domain, or a
+    split-horizon DNS server that does not know external names.
+  - **`status: SERVFAIL`** or **`connection timed out; no servers could be reached`**: the resolver itself is
+    broken or unreachable. After this morning's DHCP renewal it may have handed out a different DNS server.
+
+  Next, see which DNS servers the host really uses with `resolvectl status`, and compare by asking a known
+  good server directly: `dig @10.0.0.53 api.payments.example.com`.
+follow_up:
+  - NXDOMAIN versus SERVFAIL versus timeout
+  - How systemd-resolved and /etc/resolv.conf fit together
+  - Querying a specific DNS server with dig @server
