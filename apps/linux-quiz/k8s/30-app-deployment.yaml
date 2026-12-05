@@ -1,0 +1,109 @@
+# scripts/deploy.sh fills in this app's name, image and ingress host.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: APP_NAME
+  labels:
+    app: APP_NAME
+spec:
+  # At least 2 pods, spread across the workers for availability (see topologySpreadConstraints).
+  replicas: 2
+  selector:
+    matchLabels:
+      app: APP_NAME
+  template:
+    metadata:
+      labels:
+        app: APP_NAME
+    spec:
+      # Spread exactly as apps/template: at least one pod on each worker. nodeTaintsPolicy: Honor leaves out
+      # nodes the pod cannot run on; matchLabelKeys counts only this rollout's pods during an update.
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: DoNotSchedule
+          nodeTaintsPolicy: Honor
+          matchLabelKeys:
+            - pod-template-hash
+          labelSelector:
+            matchLabels:
+              app: APP_NAME
+      # The app only serves web pages: the pod never talks to the Kubernetes API.
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+        # Migrates the database and syncs the question files before the app starts. Both pods may run it at
+        # once: it takes a Postgres advisory lock, so the second waits and then finds nothing to do. A broken
+        # content file makes it fail before touching the database, so the old pods keep serving.
+        - name: prepare
+          image: APP_IMAGE
+          command: ["flask", "--app", "wsgi", "ltq", "prepare"]
+          env: &app-env
+            - name: DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: linux-quiz-db
+                  key: password
+            - name: DATABASE_URL
+              value: postgresql+psycopg://linuxquiz:$(DB_PASSWORD)@APP_NAME-db:5432/linuxquiz
+            # Never fall back to the in-memory database here.
+            - name: REQUIRE_DATABASE
+              value: "true"
+            - name: LTQ_CONFIG
+              value: production
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      containers:
+        - name: app
+          image: APP_IMAGE
+          env: *app-env
+          ports:
+            - name: http
+              containerPort: 8080
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi
+          # Ready only when the database answers; alive as long as the process serves.
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: http
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 10
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}
