@@ -18,7 +18,8 @@
   daily challenge. Questions are YAML files synced on every deploy by an initContainer. Constraints: PostgreSQL is
   a one-replica StatefulSet (one ReadWriteOnce volume; no backups in v1); the app needs the Secret
   `linux-quiz-db`, which deploy accounts can't create yet, so deploys are switched off (`deploy.disabled`) until
-  the platform and pipeline changes land. 11 of the planned 100 questions so far.
+  the platform and pipeline changes land. 100 questions across 11 categories (40 beginner, 40 intermediate,
+  20 advanced), each with near-miss answers that the tests check are rejected.
 
 - New app `apps/profile-page`: the Flask profile site (profile, blog, comments, replies, login) imported from the
   author's separate project. Purpose: deploy the personal site to the homelab. Behaviour: served by gunicorn; SQLite

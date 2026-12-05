@@ -10,6 +10,64 @@
 
 ## Fixed Issues
 
+### linux-quiz
+
+These were found before the app was first deployed (it has never served traffic), during its content batches and
+its final review.
+
+#### Editing a question that someone has solved would make every later deploy fail
+
+- **Problem:** after a learner solved a question, any edit to that question's file (even its title) made
+  `flask ltq prepare` fail on PostgreSQL with a foreign-key error, so the initContainer would crash-loop and no
+  deploy could succeed until the database was repaired by hand.
+- **Root cause:** the content sync replaced all of an edited question's accepted answers, deleting rows that
+  `submissions.matched_answer_id` still pointed at. The tests used SQLite, which ignores foreign keys by default.
+- **Fix:** the sync keeps the row of every answer that is still accepted; the key is `ON DELETE SET NULL` for
+  answers that are removed; SQLite now enforces foreign keys, so the tests behave like PostgreSQL. Test:
+  `tests/test_content_resync.py`.
+- **Regression risk:** low. The change is in migration `0001`, which has never run against a real database; a
+  local Compose database from before needs `docker compose down -v`.
+
+#### A worker's first page or answer returned 500 when `SECRET_KEY` is not set
+
+- **Problem:** with the key stored in the database (the Kubernetes default), the first question page or POST that
+  each fresh gunicorn worker served after a deploy or restart failed with 500.
+- **Root cause:** the stored key was loaded in a `before_request` hook, but Flask opens the session before those
+  hooks run, so the session and CSRF had no key on that first request. The test warmed the worker with
+  `/healthz` first, which hid it.
+- **Fix:** the session interface loads the key before opening the session. Health probes and static files open no
+  session, so they no longer touch the database. Tests: `tests/test_secret_key.py`.
+- **Regression risk:** low. Integration test passes against the production config with no key and no database.
+
+#### Two answers sent at the same moment counted an attempt twice
+
+- **Problem:** a double click or two tabs could both finish the same attempt: the answer streak went up by 2, a
+  second correct submission was stored and the result showed "+0 XP". Reveal racing a correct answer let the last
+  request decide the status.
+- **Root cause:** `finish()` checked the attempt's status in Python and locked only the stats row.
+- **Fix:** `finish()` claims the attempt with `UPDATE … WHERE status = 'open'`; the request that loses rolls back
+  and returns the stored result. The stats row is re-read under its lock. Test:
+  `test_concurrent_close_is_counted_once`.
+- **Regression risk:** low. One extra UPDATE per finished attempt.
+
+#### `sudo -l` was graded as `-l`
+
+- **Problem:** the answer matcher strips a leading `sudo ` from typed answers, so `sudo -l` became `-l` and the
+  question about it had to accept a bare `-l`.
+- **Root cause:** the prefix rule did not tell `sudo` before a command from `sudo` with its own options.
+- **Fix:** `sudo` is kept when the next word is an option (`sudo -l`, `sudo -u user cmd`). Test:
+  `test_sudo_followed_by_its_own_option_is_kept`.
+- **Regression risk:** low. An answer like `sudo -u postgres psql` must be listed in full where a question wants it.
+
+#### Some accepted answers were shown in a case that does not work
+
+- **Problem:** the answers shown to learners included `getconf _nprocessors_onln`, `find … -size +1g` and
+  `pkill -f 'q reports'`, which fail or match nothing on a real host.
+- **Root cause:** an exact answer is also the text shown under "also accepted", and the README told authors to
+  write answers in lower case. Matching ignores case either way.
+- **Fix:** those answers use their real case, and the README now says to write shown answers as typed.
+- **Regression risk:** none; grading is unchanged.
+
 ### DevOps
 
 #### hpa-demo's extra pods stay Pending when the autoscaler scales up
