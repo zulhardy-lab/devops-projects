@@ -29,7 +29,7 @@ of your own. Every term is explained the first time it appears, and there's a wo
 |---|---|---|---|
 | **hpa-demo** | Load balancing and autoscaling on Kubernetes: pods go 1 → 5 → 1 as load rises and falls, shown live on a dashboard with a load slider. Runs on any cluster with metrics-server | [apps/hpa-demo](apps/hpa-demo/README.md) | `ghcr.io/zulhardy-lab/hpa-demo` |
 | **dreadnought** | A small browser game about commanding a starship, packaged as a container: a static site with a tiny Python server, tests in two languages and a locked-down pod | [apps/dreadnought](apps/dreadnought/README.md) | `ghcr.io/zulhardy-lab/dreadnought` |
-| **linux-quiz** | Linux troubleshooting from realistic incidents: type the command you'd run, earn XP, track progress. A Flask app with a PostgreSQL StatefulSet, migrations in an initContainer, and a locked-down pod. Deploys switched off for now (`deploy.disabled`) | [apps/linux-quiz](apps/linux-quiz/README.md) | `ghcr.io/zulhardy-lab/linux-quiz` |
+| **linux-quiz** | Linux troubleshooting from realistic incidents: type the command you'd run, earn XP, track progress. A Flask app with a PostgreSQL StatefulSet, migrations in an initContainer, and a locked-down pod | [apps/linux-quiz](apps/linux-quiz/README.md) | `ghcr.io/zulhardy-lab/linux-quiz` |
 
 ## Words you'll see
 
