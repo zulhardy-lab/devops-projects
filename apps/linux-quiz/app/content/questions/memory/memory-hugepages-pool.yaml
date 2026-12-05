@@ -1,0 +1,62 @@
+slug: memory-hugepages-pool
+title: 60 GB "used" that no process owns
+category: memory
+difficulty: advanced
+severity: SEV-3
+environment:
+  host: db-legacy-04
+  os: RHEL 9
+  role: former Oracle database host, now two Java services
+  ram: 128 GB
+  last change: Oracle database migrated away last month; host repurposed, not reinstalled
+incident: |
+  `db-legacy-04` hosted an Oracle database until last month. It was repurposed without a reinstall and now
+  runs two Java services. Last night one of them was OOM-killed when it grew to about 45 GB, on a host with
+  128 GB of RAM. `free -g` shows 125 GB total, 71 GB used and 52 GB available, with both services idle.
+
+  You have ruled out the usual suspects:
+
+  - The RSS of all processes adds up to 9 GB (`smem -t` agrees).
+  - `/proc/meminfo` shows `Slab` at 1.1 GB, `Shmem` at 300 MB, `Cached` at 2 GB.
+  - No tmpfs or ramfs mount holds more than a few megabytes.
+
+  About 60 GB is counted as used, but nothing on the system appears to be using it.
+prompt: >-
+  What one command checks whether memory is reserved in a kernel pool that the previous workload asked
+  for, and how much of that pool is actually in use?
+accepted:
+  - regex: '^grep(?: -[iew]+)* ["'']?(?:huge[a-z_]*|hugepages_[a-z]+|hugetlb)["'']? /proc/meminfo$'
+    display: grep -i huge /proc/meminfo
+  - regex: '^cat /proc/meminfo(?: ?\| ?grep(?: -[iew]+)* ["'']?(?:huge[a-z_]*|hugepages_[a-z]+|hugetlb)["'']?)?$'
+    display: cat /proc/meminfo | grep -i huge
+  - regex: '^hugeadm --pool-list$'
+    display: hugeadm --pool-list
+hints:
+  - Large databases such as Oracle are usually configured to pre-allocate a block of RAM that is never swapped and never used for anything else, even after the database is gone.
+  - That reservation is made of pages much larger than the normal 4 KB, and the kernel reports the total, free and reserved counts among its memory statistics.
+  - Filter the main memory statistics file in /proc for those large-page lines.
+explanation: |
+  `grep -i huge /proc/meminfo` shows the hugetlb pool:
+
+  ```
+  HugePages_Total:   30720
+  HugePages_Free:    30720
+  HugePages_Rsvd:        0
+  Hugepagesize:       2048 kB
+  Hugetlb:        62914560 kB
+  ```
+
+  30720 pages of 2 MB = 60 GB, set aside at boot and counted as **used** by `free`. Only programs that ask
+  for huge pages explicitly (`SHM_HUGETLB`, `MAP_HUGETLB`, hugetlbfs), like Oracle's SGA, can use them;
+  everything else, including the JVMs, must fit in the remaining RAM. `HugePages_Free` equal to
+  `HugePages_Total` proves nobody is using the pool. This is not transparent huge pages (THP), which are
+  allocated on demand and show up as `AnonHugePages` inside process RSS.
+
+  Next, find where the reservation comes from: `sysctl vm.nr_hugepages`, `grep -r nr_hugepages
+  /etc/sysctl.d/ /etc/sysctl.conf`, a `hugepages=` option on the kernel command line (`cat /proc/cmdline`),
+  or a tuned profile. Release it with `sysctl -w vm.nr_hugepages=0` (pages return immediately when free),
+  then remove the setting so it does not come back at the next boot.
+follow_up:
+  - Static huge pages versus transparent huge pages
+  - Why databases use huge pages
+  - Cleaning up after repurposing a host

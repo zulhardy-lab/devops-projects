@@ -1,0 +1,59 @@
+slug: disk-high-await
+title: Replica queries crawl and the CPU is waiting on I/O
+category: disk
+difficulty: intermediate
+severity: SEV-2
+environment:
+  host: pg-replica-02
+  os: Ubuntu 24.04
+  role: PostgreSQL 16 read replica for reporting
+  disks: nvme0n1 (OS), sdb (data, 2 TB SATA SSD), sdc (WAL)
+  last change: a new monthly reporting dashboard went live this morning
+incident: |
+  Since 10:00 reporting queries against `pg-replica-02` take minutes instead of seconds, and replication
+  lag has grown to 14 minutes. `top` shows:
+
+  ```
+  %Cpu(s):  6.1 us,  2.3 sy,  0.0 ni, 52.4 id, 38.9 wa,  0.0 hi,  0.2 si,  0.0 st
+  ```
+
+  Almost 39% **wa**: the CPUs are idle while processes wait for I/O. The host has three disks, and you
+  need to know whether one of them is saturated or simply slow before you blame the dashboard, the
+  replication or the hardware.
+prompt: What do you run to see, per disk and refreshed every second, how busy each device is and how long its I/O requests wait?
+accepted:
+  - exact: iostat -xz 1
+  - regex: '^iostat(?=.*(?: -[a-z]*x| --extended))(?: (?:-[xzdmkhty]+|--human|--pretty|-p ?(?:all|sd[a-z]|nvme\d+n\d+)(?:,\S+)?|sd[a-z]|nvme\d+n\d+))+ \d+(?: \d+)?$'
+    display: iostat -dxz 1
+  - regex: '^sar (?:-dp|-pd|-d -p|-p -d|-d)(?: \d+){1,2}$'
+    display: sar -d -p 1
+hints:
+  - top tells you the CPUs are waiting on I/O, but not on which device, nor whether that device is overloaded.
+  - The sysstat package has a tool for per-device statistics. Its extended report adds utilisation and average wait time per request.
+  - Run the I/O statistics tool with the extended flag, hide idle devices, and give it a one-second interval.
+explanation: |
+  `iostat -xz 1` prints extended statistics per block device every second (`-z` hides idle devices). The
+  first report is the average since boot, so read the second and later ones.
+
+  ```
+  Device   r/s     rkB/s   r_await  w/s   wkB/s  w_await  aqu-sz  %util
+  sdb    4210.0 268544.0    28.41   95.0  3120.0    31.02  121.30  100.00
+  sdc       2.0     16.0     0.40  410.0  9800.0     0.62    0.30   18.20
+  ```
+
+  What to look for:
+
+  - **r_await / w_await**: average milliseconds per request, queueing included. A SATA SSD normally
+    answers in well under 1 ms; 28 ms means requests are queuing.
+  - **aqu-sz**: the average queue length. Over 100 here: far more requests than the device can serve.
+  - **%util** near 100% on sdb. On SSDs and NVMe this only means "always busy", not necessarily
+    saturated, so trust await and aqu-sz more.
+  - High await with **low** r/s and w/s instead points at a failing or throttled device: check `dmesg`
+    and `smartctl -a /dev/sdb`.
+
+  Here the data disk is flooded with reads. Next find who is reading (`iotop -o` or `pidstat -d 1`, then
+  `pg_stat_activity`), most likely the new dashboard running sequential scans.
+follow_up:
+  - Reading await, aqu-sz and %util
+  - Why the first iostat report is an average since boot
+  - iowait is idle time, not busy time

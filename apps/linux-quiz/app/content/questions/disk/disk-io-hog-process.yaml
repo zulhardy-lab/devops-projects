@@ -1,0 +1,63 @@
+slug: disk-io-hog-process
+title: The file server's data disk is pinned at 100%
+category: disk
+difficulty: intermediate
+severity: SEV-3
+environment:
+  host: files-01
+  os: RHEL 9
+  role: Samba file server for the design team
+  disks: sdb (8 TB, /srv/shares)
+  last change: antivirus and an offsite backup job were both rescheduled last week
+incident: |
+  Designers say opening files on the `\\files-01\projects` share takes 20 seconds or more since lunch.
+  You already looked at the disks:
+
+  ```
+  $ iostat -xz 1
+  Device   r/s     rkB/s  r_await   w/s    wkB/s  w_await aqu-sz  %util
+  sdb    1890.0 241920.0    41.20  12.0    480.0    9.10  78.40  99.80
+  ```
+
+  The data disk is saturated with reads. Several things on this host can read the whole share: `smbd`
+  serving users, a `clamscan` job, an `rsync` to the offsite backup, and `updatedb` from cron. `top`
+  shows little CPU usage and does not help. You need to know which process is doing the reading.
+prompt: What do you run to see live, per process, which processes are reading from or writing to disk right now and how fast?
+accepted:
+  - exact: iotop -o
+  - exact: pidstat -d 1
+  - regex: '^iotop(?=.*(?: -[a-z]*o|--only))(?: (?:-[opab]+|--only|--processes|--accumulated|--batch|-d ?\d+(?:\.\d+)?|-n ?\d+))+$'
+    display: iotop -oPa
+  - regex: '^pidstat(?: -[dlh]+)* -[lh]*d[lh]*(?: -[dlh]+)* \d+(?: \d+)?$'
+    display: pidstat -dl 1
+hints:
+  - iostat answers "which device", not "which process". You need a per-process view of disk throughput.
+  - There is a top-like tool for I/O, and the sysstat package can also report per-process disk statistics at an interval.
+  - Run the I/O version of top, limited to processes that are actually doing I/O.
+explanation: |
+  `iotop -o` shows only processes and threads currently doing I/O, with their read and write rates and the
+  percentage of time they spent waiting for I/O. Add `-P` for processes instead of threads and `-a` for
+  totals since iotop started. `pidstat -d 1` prints the same information as a scrolling log
+  (`kB_rd/s`, `kB_wr/s`, `iodelay`) and needs nothing beyond sysstat.
+
+  ```
+  Total DISK READ:  236.20 M/s | Total DISK WRITE:  0.47 M/s
+      PID  PRIO  USER   DISK READ  DISK WRITE  SWAPIN     IO>    COMMAND
+    88213 be/4  root   201.31 M/s    0.00 B/s  0.00 %  92.40 %  rsync -a /srv/shares/ backup@...
+    90127 be/4  root    31.02 M/s    0.00 B/s  0.00 %  41.10 %  clamscan -r /srv/shares
+     2211 be/4  root     3.80 M/s    0.47 M/s  0.00 %   6.20 %  smbd: client [10.4.2.31]
+  ```
+
+  What to look for:
+
+  - The process with the highest **DISK READ** and **IO>** (time spent waiting on I/O): here the
+    offsite rsync, now running during working hours since last week's change.
+  - Kernel threads such as `kworker` or `jbd2` at the top point at writeback or journaling, not one app.
+
+  Short term, lower the job's I/O priority with `ionice -c3 -p 88213` (idle class; effective with the BFQ
+  scheduler) or pause it. Then move the backup and scan back outside office hours, or limit rsync with
+  `--bwlimit`.
+follow_up:
+  - iotop versus pidstat -d
+  - I/O scheduling classes and ionice
+  - Throttling I/O per service with IOReadBandwidthMax=

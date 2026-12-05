@@ -1,0 +1,64 @@
+slug: disk-inodes-exhausted
+title: '"No space left on device" with 60% free'
+category: disk
+difficulty: beginner
+severity: SEV-2
+environment:
+  host: shop-web-02
+  os: RHEL 9
+  role: PHP-FPM web shop, file-based sessions in /var/lib/php/session
+  filesystems: /var on its own 50 GB ext4 volume
+  last change: server moved to a new image last month; the old session-cleanup cron job was not carried over
+incident: |
+  Since 09:15 customers on `shop-web-02` are logged out on every click, and the PHP-FPM log is full of:
+
+  ```
+  PHP Warning: session_start(): open(/var/lib/php/session/sess_9f2c..., O_RDWR) failed:
+  No space left on device (28)
+  ```
+
+  A colleague checked and says the disk is fine:
+
+  ```
+  Filesystem               Size  Used Avail Use% Mounted on
+  /dev/mapper/rhel-var      50G   19G   29G  40% /var
+  ```
+
+  `touch /var/tmp/test` fails with the same error, so it is not a PHP problem. Nothing writes large files on
+  this host, but it creates a small session file for every visitor and nothing has deleted one in a month.
+prompt: df -h says /var has plenty of free space. What do you run to check the other thing a filesystem can run out of?
+accepted:
+  - exact: df -i
+  - regex: '^df(?=.*(?: -[a-z]*i|--inodes))(?: (?:-[ihltp]+|--inodes|--human-readable|--local|--print-type))+(?: /\S*)*$'
+    display: df -i /var
+  - regex: '^stat -f /var(?:/\S*)?$'
+    display: stat -f /var
+hints:
+  - A filesystem has a limited number of slots for files, independent of how many bytes are free.
+  - Each file, however small, uses one index node. Millions of tiny session files can use them all up.
+  - The same command your colleague ran can report index-node usage instead of block usage with one flag.
+explanation: |
+  `df -i` reports **inodes** instead of bytes. Every file and directory needs one inode, and ext4 fixes the
+  number of inodes when the filesystem is created. Millions of tiny files can use them all while most of
+  the bytes are still free, and then every attempt to create a file fails with `ENOSPC`, the same
+  "No space left on device" error as a full disk.
+
+  ```
+  Filesystem              Inodes   IUsed IFree IUse% Mounted on
+  /dev/mapper/rhel-var   3276800 3276800     0  100% /var
+  ```
+
+  What to look for:
+
+  - **IUse%** at 100% on the filesystem that is failing.
+  - To find where the files are, count per directory:
+    `du --inodes -x -d1 /var | sort -n` (here, `/var/lib/php/session`).
+
+  Fix it by deleting old sessions (`find /var/lib/php/session -type f -mmin +1440 -delete`; `rm *` fails
+  with "argument list too long" at this size), then restore the cleanup job or PHP's session garbage
+  collection. XFS allocates inodes dynamically and rarely hits this; ext4 only gets more inodes by
+  reformatting (`mkfs.ext4 -i`) or growing the filesystem.
+follow_up:
+  - What an inode is
+  - Counting files per directory with du --inodes
+  - Inode allocation in ext4 versus XFS

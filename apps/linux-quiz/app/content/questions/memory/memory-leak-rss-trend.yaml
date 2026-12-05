@@ -1,0 +1,50 @@
+slug: memory-leak-rss-trend
+title: The ingest service gets OOM-killed every three days
+category: memory
+difficulty: intermediate
+severity: SEV-3
+environment:
+  host: ingest-05
+  os: RHEL 9
+  role: event-ingest (Node.js 20) behind HAProxy
+  ram: 16 GB
+  tools: sysstat installed
+  last change: event-ingest 4.2 released twelve days ago
+incident: |
+  Since release 4.2 of `event-ingest`, the OOM killer has killed it on `ingest-05` every two to three days;
+  systemd restarts it and the cycle starts again. Traffic is flat, so a growing working set is not expected.
+  Before 4.2 the service ran for weeks at about 900 MB.
+
+  The service was restarted at 08:00 today and is now PID 31877. The developers want evidence of a leak:
+  the process's resident memory, sampled every minute with a timestamp, so they can see whether it climbs
+  steadily or jumps at certain times (and match those times to their logs). You will leave the command
+  running in `tmux` for a day.
+prompt: What command records the memory usage (RSS) of PID 31877 every 60 seconds as a timestamped report?
+accepted:
+  - regex: '^(?=.*-p ?31877(?: |$))(?=.* -[hl]*r)pidstat(?: (?:-r|-rh|-hr|-h|-l|-rl|-lr|-rhl|-rlh|-hrl|-p ?31877))+ 60(?: \d+)?(?: ?(?:>>?|\| ?tee(?: -a)?) ?\S+)?$'
+    display: pidstat -r -p 31877 60
+hints:
+  - A single ps or top reading cannot show a trend; you want a tool that prints a new line at a fixed interval.
+  - The sysstat package has a per-process statistics tool, and one of its reports is about memory and page faults rather than CPU.
+  - Run that tool with its memory report, limited to the one PID, with an interval of 60 seconds.
+explanation: |
+  `pidstat -r -p 31877 60` prints one line per minute with a timestamp, `minflt/s`, `majflt/s`, `VSZ`, `RSS`
+  and `%MEM` for that process. Pipe it through `tee /var/tmp/ingest-rss.log` so the record survives
+  your session. (`pidstat -r -p 31877 60` without a count runs until you stop it.)
+
+  What to look for:
+
+  - **RSS climbing steadily** by a similar amount every minute, hour after hour, with flat traffic: a classic
+    leak (objects kept in a cache or a listener array that never shrinks).
+  - **RSS jumping in steps** at particular times: match the timestamps with the application log, for
+    example a scheduled job, a reconnect storm or a large batch.
+  - **RSS rising and then levelling off**: not a leak, just a warm-up; the earlier OOM kills then need a
+    different explanation.
+
+  Next, give the developers a heap snapshot (`node --heapsnapshot-signal=SIGUSR2`, or the inspector) taken
+  at two points in time to compare, and set `MemoryMax=` on the unit so a leak kills only this service
+  rather than triggering the global OOM killer.
+follow_up:
+  - RSS, VSZ and page faults in pidstat -r
+  - Taking heap snapshots of a Node.js process
+  - Containing a leaking service with MemoryMax=

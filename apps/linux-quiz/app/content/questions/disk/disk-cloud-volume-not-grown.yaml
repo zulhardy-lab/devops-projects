@@ -1,0 +1,73 @@
+slug: disk-cloud-volume-not-grown
+title: Volume enlarged to 1 TB, df still says 500 GB
+category: disk
+difficulty: advanced
+severity: SEV-2
+environment:
+  host: es-data-04
+  os: RHEL 9
+  role: Elasticsearch data node, cloud VM
+  data volume: /dev/nvme1n1, XFS on partition 1, mounted at /var/lib/elasticsearch
+  last change: data volume resized from 500 GB to 1 TB in the cloud console an hour ago
+incident: |
+  `es-data-04` crossed Elasticsearch's high disk watermark and the cluster started moving shards away from
+  it. To buy time, the volume was enlarged online from 500 GB to 1 TB. An hour later nothing has changed,
+  so a colleague tried to grow the filesystem:
+
+  ```
+  # xfs_growfs /var/lib/elasticsearch
+  meta-data=/dev/nvme1n1p1   isize=512    agcount=4, agsize=32767871 blks
+  ...
+  data blocks changed from 131071483 to 131071483
+  # resize2fs /dev/nvme1n1p1
+  resize2fs: Bad magic number in super-block while trying to open /dev/nvme1n1p1
+  ```
+
+  Then they ran:
+
+  ```
+  # lsblk /dev/nvme1n1
+  NAME        MAJ:MIN RM  SIZE RO TYPE MOUNTPOINTS
+  nvme1n1     259:4    0 1000G  0 disk
+  └─nvme1n1p1 259:5    0  500G  0 part /var/lib/elasticsearch
+  ```
+prompt: What is the one command to run next so that the filesystem can be grown into the new space?
+accepted:
+  - exact: growpart /dev/nvme1n1 1
+  - regex: '^growpart(?: -v| --verbose)? /dev/nvme1n1 1$'
+    display: growpart -v /dev/nvme1n1 1
+  - regex: '^parted(?: -s| --script)? /dev/nvme1n1 resizepart 1 (?:100%|1000g|1074g|-1s)$'
+    display: parted /dev/nvme1n1 resizepart 1 100%
+hints:
+  - The kernel already sees the bigger disk. Compare the size of the disk with the size of what the filesystem lives in.
+  - A filesystem can only grow to the end of its container, and here there are two layers between the volume and XFS. resize2fs was the wrong tool anyway, because it is for ext4.
+  - Extend partition 1 to the end of the disk (cloud-utils has a tool made for exactly that), then run xfs_growfs again.
+explanation: |
+  There are three layers: the **block device** (`nvme1n1`, now 1000G), the **partition** (`nvme1n1p1`,
+  still 500G) and the **filesystem** inside the partition. The cloud resize grew only the first.
+  `xfs_growfs` could do nothing because the partition around it had not grown ("data blocks changed from
+  N to N"), and `resize2fs` failed because this is XFS, not ext4.
+
+  `growpart /dev/nvme1n1 1` moves the end of partition 1 to the end of the disk, online. Note the
+  arguments: the **disk** and the **partition number**, not `/dev/nvme1n1p1`.
+
+  ```
+  # growpart /dev/nvme1n1 1
+  CHANGED: partition=1 start=2048 old: size=1048573919 end=1048575967 new: size=2097149919 end=2097151967
+  # xfs_growfs /var/lib/elasticsearch
+  data blocks changed from 131071483 to 262143739
+  ```
+
+  What to look for:
+
+  - `lsblk` should now show `nvme1n1p1` at 1000G. If the partition table is GPT and growpart complains
+    about the backup header, it fixes it itself (it needs `sgdisk` from gdisk).
+  - `xfs_growfs` takes the **mount point**. For ext4 it would be `resize2fs /dev/nvme1n1p1`.
+  - With LVM there is one more layer: `pvresize`, then `lvextend -r`.
+
+  Then `df -h /var/lib/elasticsearch` should show about 1 TB and Elasticsearch moves shards back once it
+  is under the watermark.
+follow_up:
+  - Block device, partition, LVM and filesystem layers
+  - Growing ext4 versus XFS online
+  - Why XFS cannot be shrunk

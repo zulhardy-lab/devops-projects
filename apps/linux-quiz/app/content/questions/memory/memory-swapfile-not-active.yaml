@@ -1,0 +1,49 @@
+slug: memory-swapfile-not-active
+title: The new swap file vanished after a reboot
+category: memory
+difficulty: beginner
+severity: SEV-3
+environment:
+  host: cache-build-03
+  os: Ubuntu 24.04
+  role: artifact cache and nightly indexer
+  ram: 8 GB
+  last change: kernel patching reboot last night
+incident: |
+  Two weeks ago the nightly indexer on `cache-build-03` was killed by the OOM killer, so a colleague created
+  an 8 GB swap file at `/swapfile` and enabled it. The indexer has run fine since. Last night the host was
+  rebooted for kernel patching, and at 02:10 the indexer was OOM-killed again.
+
+  `free -h` now reports `Swap: 2.0Gi total`, but you expected about 10 GB: the 2 GB `/swap.img` from the
+  installer plus the new 8 GB file. You want to see exactly which swap areas the kernel is using right now.
+prompt: What command lists the swap areas that are active right now, with their size and usage?
+accepted:
+  - regex: '^swapon(?: (?:--show|-s|--summary|--bytes|--output-all))*$'
+    display: swapon --show
+  - exact: cat /proc/swaps
+hints:
+  - free only gives you a total; you need the list of individual swap files and partitions.
+  - The same utility that enables swap can also report what is currently in use.
+  - Run the swap-enabling command with its option to show the active areas instead of enabling anything.
+explanation: |
+  `swapon --show` (or `cat /proc/swaps`) lists every active swap area with its type, size, usage and
+  priority:
+
+  ```
+  NAME      TYPE SIZE USED PRIO
+  /swap.img file   2G 1.9G   -2
+  ```
+
+  What to look for:
+
+  - **/swapfile is missing**: it was enabled by hand with `swapon /swapfile` but never added to `/etc/fstab`,
+    so it did not survive the reboot. That explains the OOM kill.
+  - **USED close to SIZE** on the remaining area: the host is short of memory even with swap.
+  - **PRIO**: with several areas, the higher priority is used first.
+
+  Fix it with `swapon /swapfile` now, then add a line such as `/swapfile none swap sw 0 0` to `/etc/fstab`
+  and test it with `swapoff /swapfile && swapon -a`. Longer term, find out why the indexer needs so much memory.
+follow_up:
+  - Making swap persistent in /etc/fstab
+  - Swap priorities
+  - Swap file versus swap partition

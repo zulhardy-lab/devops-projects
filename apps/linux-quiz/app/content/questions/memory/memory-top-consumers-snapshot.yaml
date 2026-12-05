@@ -1,0 +1,53 @@
+slug: memory-top-consumers-snapshot
+title: Available memory under 5% on a build agent
+category: memory
+difficulty: beginner
+severity: SEV-3
+environment:
+  host: ci-agent-02
+  os: Ubuntu 24.04
+  role: Jenkins build agent (Docker builds, Gradle, Node.js)
+  ram: 16 GB, 2 GB swap
+  last change: two new pipelines onboarded yesterday
+incident: |
+  Monitoring paged at 10:40: available memory on `ci-agent-02` has been below 5% for fifteen minutes and
+  swap use is climbing. Builds on this agent are running about three times slower than usual, and one
+  Gradle job failed with `Could not reserve enough space for object heap`. Yesterday two teams moved their
+  pipelines onto this agent.
+
+  The platform lead asks you to paste into the ticket a list of the processes using the most memory, so the
+  teams can see whose build is responsible. You want a one-off snapshot, not an interactive screen.
+prompt: What command prints a snapshot of the processes sorted by memory use, biggest first?
+accepted:
+  - regex: '^ps (?:aux|-aux|axu|auxww|-ef|-efww|-e -o [a-z0-9%,=]+|-eo [a-z0-9%,=]+|aux -o [a-z0-9%,=]+) --sort[= ]-(?:%mem|pmem|rss|rssize|rsz)(?: ?\| ?head(?: -n ?\d+| -\d+)?)?$'
+    display: ps aux --sort=-%mem | head
+  - regex: '^ps (?:-eo [a-z0-9%,=]+|-e -o [a-z0-9%,=]+) --sort[= ]-(?:%mem|pmem|rss|rssize|rsz)(?: ?\| ?head(?: -n ?\d+| -\d+)?)?$'
+    display: ps -eo pid,rss,comm --sort=-rss | head
+  - regex: '^ps aux ?\| ?sort (?:-nrk ?[46]|-rnk ?[46]|-k ?[46] -nr|-k ?[46] -rn|-nr -k ?[46]|-rn -k ?[46])(?: ?\| ?head(?: -n ?\d+| -\d+)?)?$'
+    display: ps aux | sort -nrk 4 | head
+  - regex: '^(?=.*(?:-b|-bn ?1))(?=.*-o ?(?:%mem|res))top(?: (?:-b|-bn ?1|-n ?1|-c|-o ?%mem|-o ?res))+(?: ?\| ?head(?: -n ?\d+| -\d+)?)?$'
+    display: top -b -n 1 -o %MEM | head
+hints:
+  - You want the standard process listing, but ordered by memory rather than by process ID.
+  - The usual BSD-style process listing can sort its output by any column, and a leading minus sign reverses the order.
+  - Run ps with all processes and sort on the memory percentage (or resident size) column, descending, then keep the top lines.
+explanation: |
+  `ps aux --sort=-%mem | head` lists every process, sorts by the `%MEM` column in descending order and
+  keeps the first ten lines. `--sort=-rss` sorts by resident set size (RSS, in KiB), which is the same
+  ranking expressed in absolute numbers. Unlike `top`, the output is plain text you can paste into a ticket.
+
+  What to look for:
+
+  - **RSS**: the physical memory a process holds right now. Several `java` (Gradle daemon) or `node`
+    processes near the top, each with gigabytes of RSS, point at the new pipelines.
+  - **Many copies of the same process**: leftover Gradle daemons or Docker build containers that never
+    exited add up even when each one looks small.
+  - The command line (`COMMAND`) usually names the job or workspace directory, which tells you which team owns it.
+
+  RSS counts shared libraries once per process, so the column can add up to more than the RAM you have;
+  for the exact unique share per process use `smem`. Next, stop the stray daemons, and cap the builds with
+  `-Xmx` / `org.gradle.jvmargs` or by limiting the number of executors on this agent.
+follow_up:
+  - RSS versus VSZ
+  - Why RSS totals can exceed physical RAM
+  - Limiting Gradle daemon memory

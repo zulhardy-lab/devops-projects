@@ -1,0 +1,53 @@
+slug: disk-find-large-files
+title: The shared dev box is full of forgotten files
+category: disk
+difficulty: beginner
+severity: SEV-3
+environment:
+  host: dev-jump-01
+  os: Ubuntu 24.04
+  role: shared developer jump host, 35 user accounts
+  filesystems: / is one 120 GB volume; /mnt/datasets is a 4 TB NFS share
+  last change: none; usage has crept up for months
+incident: |
+  `dev-jump-01` alerted at 95% on `/`. Developers are complaining that `git pull` fails with
+  "No space left on device". A first look with du showed the space is not in one place: there are
+  forgotten core dumps, ISO images in home directories, old database dumps in `/tmp` and `/var/tmp`, and
+  tarballs under `/opt`, spread across dozens of directories.
+
+  You want a list of the individual big files, so you can send each owner a message. The host also has a
+  4 TB NFS share mounted at `/mnt/datasets`, which is full of large files that are supposed to be there.
+  Searching it would take ages and produce hundreds of irrelevant results.
+prompt: What find command lists every file larger than 1 GB on the root filesystem, without descending into other mounted filesystems?
+accepted:
+  - exact: find / -xdev -type f -size +1G
+  - regex: '^find / (?=.*(?:-xdev|-mount)(?: |$))(?=.*-size \+(?:1g|1000m|1024m|1000000k|1048576k)(?: |$))(?:(?:-xdev|-mount|-type f|-size \+(?:1g|1000m|1024m|1000000k|1048576k)|-ls|-print|-exec (?:ls|du) -[a-z]+ \{\} (?:\+|\;)|2> ?/dev/null) ?)+(?:\| ?(?:sort -[a-z]*[hn][a-z]*|xargs (?:ls|du) -[a-z]+)(?: ?\| ?(?:sort -[a-z]*[hn][a-z]*|tail|head)(?: -n ?\d+| -\d+)?)?)?$'
+    display: find / -xdev -type f -size +1G -exec ls -lh {} +
+hints:
+  - You are looking for individual files by size, not adding up directories.
+  - The classic file-search command can filter on size and can be told to stay on the filesystem where it started.
+  - Start find at /, add the option that stops it crossing into other mounts, and a size test for more than one gigabyte.
+explanation: |
+  `find / -xdev -type f -size +1G` walks the root filesystem and prints every regular file over 1 GiB.
+  `-xdev` (also spelled `-mount`) stops it at mount points, so it does not descend into the NFS share,
+  `/proc` or `/sys`. Add `-exec ls -lh {} +` to see the size, owner and date of each file:
+
+  ```
+  -rw------- 1 asha  asha  3.9G Feb  2  2025 /home/asha/core.41722
+  -rw-r--r-- 1 tomas tomas 5.7G Jul 14 09:12 /home/tomas/ubuntu-24.04-desktop-amd64.iso
+  -rw-r--r-- 1 root  root   12G Mar  3 22:01 /var/tmp/billing-full.sql
+  ```
+
+  What to look for:
+
+  - Old core dumps (`core.<pid>`): check whether systemd-coredump or `ulimit -c` puts them somewhere
+    sensible.
+  - Dumps and images in `/tmp` or `/var/tmp` that nobody claims.
+  - The owner column tells you whom to ask before anything is deleted.
+
+  `du -xh -d1 / | sort -h` is the complementary view when space is in many small files. Consider per-user
+  quotas or a tmpfiles.d rule (`/etc/tmpfiles.d/`) that ages out `/var/tmp`.
+follow_up:
+  - find -size units and rounding
+  - Staying on one filesystem with -xdev
+  - Cleaning /tmp and /var/tmp with systemd-tmpfiles

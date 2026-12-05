@@ -1,0 +1,54 @@
+slug: memory-slab-unreclaimable
+title: Memory disappears into the kernel on a file gateway
+category: memory
+difficulty: intermediate
+severity: SEV-3
+environment:
+  host: nfs-gw-02
+  os: RHEL 9
+  role: NFS gateway for the render farm
+  ram: 64 GB
+  last change: endpoint security agent (with kernel module) installed three weeks ago
+incident: |
+  Available memory on `nfs-gw-02` has fallen by nearly 2 GB every day for three weeks and is now at
+  12 GB. Rebooting would fix it for a while, but the render farm depends on this gateway.
+
+  You have already checked the user-space side: the RSS of every process adds up to about 5 GB, there are
+  no large tmpfs mounts, and the page cache is modest. `/proc/meminfo` shows where the memory went:
+
+  ```
+  Slab:           41213876 kB
+  SReclaimable:    1874220 kB
+  SUnreclaim:     39339656 kB
+  ```
+
+  Almost 40 GB is kernel slab memory that cannot be reclaimed, and it keeps growing.
+prompt: What do you run to see which kernel slab caches hold that memory, largest first?
+accepted:
+  - regex: '^slabtop(?: (?:-o|--once|-s ?c|--sort[= ]c|-d ?\d+|--delay[= ]\d+))*(?: ?\| ?head(?: -n ?\d+| -\d+)?)?$'
+    display: slabtop -o -s c
+hints:
+  - Kernel memory is divided into named caches, one per kind of object, and the kernel keeps statistics on each.
+  - There is a top-like tool for kernel slab caches, and it can sort by cache size.
+  - Run the slab equivalent of top, once, sorted by cache size.
+explanation: |
+  `slabtop -o -s c` prints the slab caches once (`-o`), sorted by total cache size (`-s c`). In interactive
+  `slabtop`, press `c` to sort the same way. The raw data comes from `/proc/slabinfo`.
+
+  What to look for:
+
+  - **One cache far above the rest** with a growing object count, for example `kmalloc-256` at 35 GB or a
+    cache named after the security agent. Run it again in an hour: if the same cache grew by the expected
+    80 MB, you have found the leak.
+  - **dentry** or **inode** caches: normal file-system caching, but they are reclaimable and would show up
+    under `SReclaimable`, not `SUnreclaim`.
+  - Generic `kmalloc-*` caches do not name their owner; on a test host, booting with `slab_nomerge` and
+    enabling `slub_debug` can attribute allocations.
+
+  Dropping caches does not help: unreclaimable slab is not a cache. Next, compare `lsmod` with the timeline
+  of the agent install, send the `slabtop` output to the vendor, and plan an update of the agent or a
+  controlled reboot before available memory runs out.
+follow_up:
+  - SReclaimable versus SUnreclaim
+  - Reading slabtop and /proc/slabinfo
+  - Tracking down kernel memory leaks with kmemleak
