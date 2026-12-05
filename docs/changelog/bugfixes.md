@@ -15,6 +15,23 @@
 These were found before the app was first deployed (it has never served traffic), during its content batches and
 its final review.
 
+#### The session cookie was not `Secure` when `COOKIE_SECURE` was on
+
+- **Problem:** with `COOKIE_SECURE=true`, the guest cookie `ltq_id` was marked `Secure` but Flask's session cookie,
+  which holds the CSRF token, was not, so a browser could send it over plain HTTP.
+- **Root cause:** `COOKIE_SECURE` was only read by the identity code; `SESSION_COOKIE_SECURE` stayed at Flask's
+  default (false).
+- **Fix:** `SESSION_COOKIE_SECURE` follows `COOKIE_SECURE`. Test: `test_session_cookie_follows_cookie_secure`.
+- **Regression risk:** low. Only affects deployments that set `COOKIE_SECURE=true`, which serve over HTTPS.
+
+#### A pasted answer with invisible zero-width characters was marked wrong
+
+- **Problem:** `free -h` copied from some chat apps or web pages carries a zero-width space or byte-order mark, so
+  a correct answer did not match.
+- **Root cause:** the matcher removed control characters but not U+200B-U+200D, U+2060 or U+FEFF.
+- **Fix:** those characters are removed with the control characters. Test: `test_zero_width_characters_are_removed`.
+- **Regression risk:** none; no command contains them.
+
 #### Editing a question that someone has solved would make every later deploy fail
 
 - **Problem:** after a learner solved a question, any edit to that question's file (even its title) made
