@@ -16,7 +16,7 @@ name: apps
 #   deploy-prd     (master01) APPROVAL: deploy to <app>-prd on k8s01 + k8s02, then smoke test [environment: prd]
 #
 # Onboarding happens here, on every run, as the Kubernetes account app-onboarder (namespace openbao), using the
-# homelab repo's scripts/onboard-app.sh and its template, checked out from zulhardy-lab/homelab-V2 main. The homelab
+# homelab repo's scripts/onboard-app.sh and its template, checked out from zulhardy-lab/private-homelab main. The homelab
 # decides what an app gets: app-onboarder may only create <app>-uat / <app>-prd namespaces with the right labels,
 # the deployer / app-reader accounts and fixed RoleBindings (RBAC + ValidatingAdmissionPolicy homelab-app-onboarder).
 #
@@ -28,7 +28,7 @@ name: apps
 # No "concurrency" group on purpose: GitHub keeps only one waiting job per group and cancels older waiting ones.
 #
 # NOTE: OpenBao only accepts GitHub tokens from this file on main of this repo (by repo ID).
-#       Renaming it breaks deploys until the homelab-V2 repo's scripts/bootstrap-automation.sh is updated and re-run.
+#       Renaming it breaks deploys until the private-homelab repo's scripts/bootstrap-automation.sh is updated and re-run.
 on:
   push:
     branches: [main]
@@ -161,7 +161,7 @@ jobs:
       - name: Checkout the homelab's onboarding script and template
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          repository: zulhardy-lab/homelab-V2
+          repository: zulhardy-lab/private-homelab
           ref: main
           path: .homelab
           sparse-checkout: |

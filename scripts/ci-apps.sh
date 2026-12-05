@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # App pipeline steps that run on the homelab's self-hosted runner (master01), from .github/workflows/apps.yml.
-# GitHub Actions only. This repo onboards its own apps: for each app it runs the homelab-V2 repo's
+# GitHub Actions only. This repo onboards its own apps: for each app it runs the private-homelab repo's
 # scripts/onboard-app.sh (checked out to .homelab/ by apps.yml) as the Kubernetes account app-onboarder, which the
 # homelab limits (RBAC + ValidatingAdmissionPolicy homelab-app-onboarder) to the app's namespaces <app>-uat /
 # <app>-prd, their deployer / app-reader accounts and fixed RoleBindings. The homelab decides what an app gets.

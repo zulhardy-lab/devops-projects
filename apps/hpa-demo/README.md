@@ -298,10 +298,10 @@ kubeconfig. This section is about how the author's homelab deploys it automatica
 is in this repo's [README](../../README.md#how-a-change-gets-deployed-step-by-step).
 
 **Before every deploy:** the pipeline **onboards** hpa-demo by itself, with the
-[homelab-V2 repo](https://github.com/zulhardy-lab/homelab-V2)'s `scripts/onboard-app.sh`. Onboarding creates (or
+[private-homelab repo](https://github.com/zulhardy-lab/private-homelab)'s `scripts/onboard-app.sh`. Onboarding creates (or
 re-applies) its namespaces (`hpa-demo-uat`, `hpa-demo-prd`), its deploy accounts, and the dashboard's read-only
 `app-reader` account
-([`app-deployer-rbac.yaml.tmpl`](https://github.com/zulhardy-lab/homelab-V2/blob/main/ansible/files/k8s/app-deployer-rbac.yaml.tmpl)).
+([`app-deployer-rbac.yaml.tmpl`](https://github.com/zulhardy-lab/private-homelab/blob/main/ansible/files/k8s/app-deployer-rbac.yaml.tmpl)).
 
 **Every time a change under `apps/hpa-demo/` is merged:**
 

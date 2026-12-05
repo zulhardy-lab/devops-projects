@@ -43,7 +43,7 @@ of your own. Every term is explained the first time it appears, and there's a wo
 | **Image** | A packaged app, ready to run in a container. Stored in GitHub's registry, **GHCR** |
 | **Kubernetes (k3s)** | Software that runs containers across several machines. k3s is a small version of it |
 | **Namespace** | A separate area inside Kubernetes. Each app gets two: `<app>-uat` and `<app>-prd` |
-| **Onboarding** | Giving an app its namespaces and permissions on the homelab. Done in the homelab-V2 repo, not here |
+| **Onboarding** | Giving an app its namespaces and permissions on the homelab. Decided in the private-homelab repo, not here |
 | **OpenBao** | The homelab's secrets vault. The pipeline gets short-lived deploy credentials from it |
 | **Smoke test** | A quick check after a deploy that the app answers |
 | **Trivy** | A scanner that looks for leaked secrets, unsafe settings and known vulnerabilities |
@@ -89,7 +89,7 @@ scans run again on the merged code. Then the image is built, tested and scanned,
 it pushed to GHCR, tagged with the commit it came from.
 
 **Step 5: Onboard.** The homelab runner (master01) gets a 10-minute credential for the account `app-onboarder` and runs
-the homelab-V2 repo's `scripts/onboard-app.sh` for the app: it creates (or re-applies) the namespaces `<app>-uat` and
+the private-homelab repo's `scripts/onboard-app.sh` for the app: it creates (or re-applies) the namespaces `<app>-uat` and
 `<app>-prd` and their deploy accounts. The homelab decides what an app gets and only lets `app-onboarder` create
 exactly that. If onboarding fails, you get a warning and it stops here: nothing is deployed.
 
@@ -150,7 +150,7 @@ apps/<name>/
 **Step 2: Merge it.** That's all: there's no homelab pull request. The `apps` workflow onboards the app by itself
 (namespaces `<name>-uat` and `<name>-prd`, deploy accounts), then deploys it to UAT, then to PRD once approved. To
 deploy again later, merge any change to the app (or run the `apps` workflow by hand: **Actions** → **apps** →
-**Run workflow**). What an app is allowed to get is still decided in the homelab-V2 repo.
+**Run workflow**). What an app is allowed to get is still decided in the private-homelab repo.
 
 ✅ In the `apps` run, the `onboarded` job's log shows `Onboarded <name> (dev and prd).`
 
@@ -173,7 +173,7 @@ The deploy accounts are only allowed to do certain things, so your files have to
 | `APP_NAME` anywhere | Swapped for the app's folder name, so a copied folder needs no renaming |
 | No `nodeSelector` / `nodeName` | UAT and PRD both run on both workers (k8s01 and k8s02); nothing pins an app to a node, and a node label that no longer exists would leave the pod Pending |
 | At least 2 replicas, spread across the workers (`topologySpreadConstraints` on `kubernetes.io/hostname`, `DoNotSchedule`, `nodeTaintsPolicy: Honor`) | Platform rule: losing or draining one worker must not take the app down. An app that can't (e.g. SQLite on a single volume, like `profile-page`) stays at 1 replica until it has a separate database |
-| Only these object types: Deployment, StatefulSet, Service, ConfigMap, PersistentVolumeClaim, Ingress, HorizontalPodAutoscaler, Job | That's what the deploy accounts may create. Need something else (e.g. a Secret)? Propose it in the homelab-V2 repo |
+| Only these object types: Deployment, StatefulSet, Service, ConfigMap, PersistentVolumeClaim, Ingress, HorizontalPodAutoscaler, Job, and Secret (create only) | That's what the deploy accounts may create. A Secret can be created once (see `generated-secrets` below) but never read back, changed or deleted by the pipeline. Need something else? Propose it in the private-homelab repo |
 | Nothing gets deleted by the pipeline | Removing objects or a whole app is a manual step, on purpose |
 
 ## One-time setup of this repo
