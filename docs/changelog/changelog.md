@@ -111,6 +111,10 @@
 
 ### Fixed
 
+- `docs/agent-rules/apps-with-db-ha-rules.md`'s acceptance test no longer names the rebuilt database copy `-pg-3`: it
+  can come back under the lost copy's name (seen in UAT as `linux-quiz-pg-1` on k8s02). It now says a new copy comes
+  up about 10 minutes after the worker went down.
+
 - linux-quiz's smoke test no longer fails on `/questions` with `curl: (23)`: it reads the page before matching
   instead of piping curl into `grep -q` under `pipefail` (`apps/linux-quiz/tests/integration.sh`).
 

@@ -10,6 +10,16 @@
 
 ## Fixed Issues
 
+#### Docs named the rebuilt database copy `-3` (2026-12-05)
+- **Problem:** the docs said a copy lost with its worker comes back as a new instance numbered `-3`. In the UAT test
+  (k8s01 shut down) the rebuild worked, but the new copy came back as `linux-quiz-pg-1` on k8s02, with a new volume,
+  streaming as a synchronous standby. The name made it look as if the rebuild had not run.
+- **Root cause:** the docs guessed the operator's naming; CloudNativePG 1.30 recreated the missing instance under its
+  old name.
+- **Fix:** `docs/agent-rules/apps-with-db-ha-rules.md` only says a new copy comes up on a free worker about 10 minutes after the worker went down, with no
+  name or number. Check it by its worker and a new PVC, not by its name.
+- **Regression risk:** none; documentation only.
+
 ### linux-quiz
 
 The first entry is from its first UAT deploy; the rest were found before it was deployed, during its content batches and
