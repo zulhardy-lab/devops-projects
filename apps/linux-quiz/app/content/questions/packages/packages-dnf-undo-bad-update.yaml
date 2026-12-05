@@ -1,0 +1,61 @@
+slug: packages-dnf-undo-bad-update
+title: Back out last night's patch run, and only that
+category: packages
+difficulty: advanced
+severity: SEV-2
+environment:
+  host: db-api-02
+  os: RHEL 9
+  role: Python API in front of the orders database
+  package source: RHEL BaseOS and AppStream (older versions still available)
+  last change: automated security patching at 02:00, htop installed by hand at 08:41
+incident: |
+  Since 02:00 the orders API on `db-api-02` crashes within minutes of starting. The vendor has confirmed a
+  regression in the `python3.11` build that last night's automated patch run brought in, and the change
+  board approved one thing: **back out last night's patch set as a whole**, keep everything else as it
+  is. Nobody wants to pick individual packages out of it.
+
+  ```
+  $ sudo dnf history list | head -6
+  ID     | Command line                  | Date and time    | Action(s)      | Altered
+  ------------------------------------------------------------------------------------
+      54 | install htop                  | 2026-12-05 08:41 | Install        |    1
+      53 | -y update --security          | 2026-12-05 02:00 | Upgrade        |   11
+      52 | -y update --security          | 2026-11-28 02:00 | Upgrade        |    6
+      51 | install postgresql            | 2026-11-20 14:12 | Install        |    3
+  ```
+
+  `dnf history info 53` lists `python3.11`, `python3.11-libs` and nine other upgraded packages. A
+  colleague installed `htop` this morning while debugging and wants to keep it. Last week's patches
+  (transaction 52) fixed a kernel issue and must stay.
+prompt: What single command reverts exactly last night's patch transaction and nothing else?
+accepted:
+  - exact: dnf history undo 53
+  - regex: '^(?:dnf|yum)(?: -y| --assumeyes)? history undo 53(?: -y| --assumeyes)?$'
+    display: dnf -y history undo 53
+hints:
+  - dnf records every transaction with an ID and can reverse a recorded transaction for you, including the downgrades.
+  - Be careful with "last" (the most recent transaction here is not the patch run), and with the subcommand that reverts everything after an ID rather than the ID itself.
+  - Use the dnf history action that reverses a single transaction, with the ID of the 02:00 run.
+explanation: |
+  `dnf history undo 53` performs the opposite of transaction 53 only: the eleven packages it upgraded are
+  downgraded to the versions they had before, and transactions 52 and 54 are untouched. That is exactly
+  the change board's "back out the patch set as a whole".
+
+  The near misses are worth knowing:
+
+  - `dnf history undo last` reverts the **most recent** transaction, which is 54, so it removes `htop`
+    and leaves the broken python in place.
+  - `dnf history rollback 53` returns the system to the state **after** 53, which undoes 54 and keeps 53.
+    `rollback 52` would revert 53 but also throw away 54.
+  - `dnf downgrade python3.11` only reverts one package and may leave it mismatched with the rest of the
+    set (for example `python3.11-libs`).
+
+  Undo needs the older package versions to be downloadable; RHEL repositories keep them, which is why the
+  environment notes it. Check with `dnf history info 53` before confirming, restart the API and watch it.
+  Then stop the next patch run from reapplying the regression: `dnf versionlock add python3.11` (from
+  `python3-dnf-plugin-versionlock`) or an `exclude=` until the vendor ships a fixed build.
+follow_up:
+  - dnf history undo versus rollback
+  - Pinning a package with dnf versionlock
+  - Testing security patches before they reach production

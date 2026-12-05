@@ -1,0 +1,58 @@
+slug: processes-fork-retry-ulimit
+title: 'fork: retry: Resource temporarily unavailable'
+category: processes
+difficulty: intermediate
+severity: SEV-2
+environment:
+  host: etl-04
+  os: RHEL 9
+  role: ETL host shared by several data teams
+  user: etl (runs the Java pipeline workers)
+  last change: pipeline upgraded to a new connector library yesterday
+incident: |
+  The data team says the ETL pipelines on `etl-04` started failing an hour ago. You still have an SSH
+  session open as the `etl` user, but almost every command in it fails:
+
+  ```
+  [etl@etl-04 ~]$ ls
+  -bash: fork: retry: Resource temporarily unavailable
+  -bash: fork: retry: Resource temporarily unavailable
+  -bash: fork: Resource temporarily unavailable
+  [etl@etl-04 ~]$ sudo -i
+  -bash: fork: Resource temporarily unavailable
+  ```
+
+  Other teams' users on the same host can log in and work normally, and memory is fine. New SSH logins as
+  `etl` are refused. All you have right now is this one shell.
+prompt: In this shell, which command shows you the maximum number of processes the etl user is allowed to run?
+accepted:
+  - exact: ulimit -u
+  - exact: ulimit -a
+  - regex: '^ulimit (?:-[sh]u|-u[sh]|-[sh] -u|-u -[sh])$'
+    display: ulimit -Hu
+hints:
+  - Only this user is affected, so think of a per-user limit, not a system-wide shortage.
+  - Every external command needs a new process, so whatever you run must be built into the shell itself.
+  - The shell built-in that shows resource limits has an option for "max user processes".
+explanation: |
+  `ulimit -u` prints the **max user processes** limit (RLIMIT_NPROC) of this shell, and it works here
+  because `ulimit` is a bash built-in: it needs no `fork()`. Every external command (`ls`, `ps`, `cat`,
+  `sudo`) needs a new process first, which is exactly what is being refused. `ulimit -a` shows all limits
+  including this one; `-S` and `-H` select the soft and hard values.
+
+  What to look for:
+
+  - A small number such as `4096`. On Linux this limit counts **threads**, not just processes, for all of
+    the user's tasks together, so one Java worker that leaks threads can use it up alone. The
+    connector library upgraded yesterday is the prime suspect.
+  - From a root session (another admin, or the console), confirm with `ps -L -u etl --no-headers | wc -l`
+    and find the culprit with `ps -o pid,nlwp,cmd -u etl --sort=-nlwp | head`.
+
+  `exec` is also a built-in: `exec bash` cannot help, but `kill` is a built-in too, so you can stop a
+  known PID from this shell. The lasting fix is the thread leak; raise the limit
+  (`/etc/security/limits.d/` or `TasksMax=`/`LimitNPROC=` for a systemd service) only if the workload
+  genuinely needs more.
+follow_up:
+  - RLIMIT_NPROC counts threads
+  - Shell built-ins that keep working when fork fails
+  - limits.conf versus systemd LimitNPROC and TasksMax

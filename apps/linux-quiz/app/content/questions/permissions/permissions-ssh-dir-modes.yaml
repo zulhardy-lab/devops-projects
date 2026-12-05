@@ -1,0 +1,59 @@
+slug: permissions-ssh-dir-modes
+title: CI can no longer SSH to the jump host
+category: permissions
+difficulty: intermediate
+severity: SEV-3
+environment:
+  host: jump-01
+  os: RHEL 9
+  role: bastion used by CI deploy jobs
+  account: ci
+  last change: a colleague changed the mode of /home/ci/.ssh for a backup agent
+incident: |
+  Every deploy job has failed since lunchtime with `Permission denied (publickey)` when connecting to
+  `jump-01` as `ci`. The key in `authorized_keys` has not changed. On the host, as root on the console:
+
+  ```
+  # journalctl -u sshd --since 12:00 | tail -2
+  sshd[48113]: Authentication refused: bad ownership or modes for directory /home/ci/.ssh
+  sshd[48113]: Connection closed by authenticating user ci 10.20.4.17 port 51022 [preauth]
+  # ls -ld /home/ci /home/ci/.ssh
+  drwx------. 4 ci ci  112 Nov  2 08:14 /home/ci
+  drwxrwxrwx. 2 ci ci   48 Dec  5 11:52 /home/ci/.ssh
+  # ls -l /home/ci/.ssh/authorized_keys
+  -rw-------. 1 ci ci 402 Nov  2 08:15 /home/ci/.ssh/authorized_keys
+  ```
+
+  A colleague ran `chmod 777` on that directory before lunch so a backup agent could read it.
+prompt: What single command puts /home/ci/.ssh back to the mode OpenSSH expects?
+accepted:
+  - exact: chmod 700 /home/ci/.ssh
+  - regex: '^chmod (?:0?700|u=rwx,go=|u=rwx,og=|go-rwx|og-rwx|g-rwx,o-rwx) (?:/home/ci|~ci)/\.ssh/?$'
+    display: chmod go-rwx ~ci/.ssh
+hints:
+  - With StrictModes on (the default), sshd ignores authorized_keys if anyone besides the owner could have changed it.
+  - Only the directory is wrong here; authorized_keys is already 600 and owned by ci.
+  - Give the owner full access to the directory and take everything away from group and others.
+explanation: |
+  `chmod 700 /home/ci/.ssh` gives the owner read, write and search on the directory and removes all
+  access for group and others.
+
+  sshd's **StrictModes** check refuses public keys when the home directory, `~/.ssh` or
+  `authorized_keys` is writable by anyone other than the user (or root): someone who can write to the
+  directory could replace `authorized_keys` with their own key. The log line names the exact path that
+  failed the check, so you fix that one rather than guessing.
+
+  What to check:
+
+  - `ls -ld /home/ci/.ssh` shows `drwx------`, then retry the CI job or `ssh -v ci@jump-01`.
+  - The usual modes: `~/.ssh` 700, `authorized_keys` 600, private keys 600, and a home directory that is
+    not group- or world-writable.
+  - On RHEL, if the log instead shows nothing and keys still fail, check the SELinux label
+    (`restorecon -Rv /home/ci/.ssh`).
+
+  Do not turn StrictModes off. If the backup agent needs the keys, give its account read access with an ACL
+  (`setfacl -m u:backup:rx /home/ci/.ssh`), which StrictModes does not object to.
+follow_up:
+  - sshd StrictModes
+  - Modes for ~/.ssh, authorized_keys and private keys
+  - Reading ssh -v output

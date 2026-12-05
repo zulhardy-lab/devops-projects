@@ -1,0 +1,56 @@
+slug: memory-service-memorymax
+title: A service is OOM-killed while the host has plenty of RAM
+category: memory
+difficulty: intermediate
+severity: SEV-2
+environment:
+  host: reports-01
+  os: Ubuntu 24.04
+  role: report-builder.service (Python) and PostgreSQL client tools
+  ram: 32 GB
+  cgroups: v2
+  last change: configuration management pushed new unit settings on Monday
+incident: |
+  Since Monday, `report-builder` on `reports-01` dies in the middle of the large monthly reports.
+  `systemctl status report-builder` shows:
+
+  ```
+  Active: failed (Result: oom-kill)
+  report-builder.service: A process of this unit has been killed by the OOM killer.
+  ```
+
+  But `free -h` shows 24 GB available, and the kernel log reads `Memory cgroup out of memory: Killed process
+  51230 (python3)` rather than a system-wide OOM. On Monday the configuration management team rolled out new
+  settings for several units. You want to know the hard memory limit systemd is enforcing on this service.
+prompt: What do you run to see the memory limit that is in effect for report-builder?
+accepted:
+  - regex: '^(?=.*memorymax)systemctl show (?:report-builder(?:\.service)? (?:-p ?|--property[= ])memory(?:max|high|limit|swapmax|current|min|low)(?:,memory(?:max|high|limit|swapmax|current|min|low))*|(?:-p ?|--property[= ])memory(?:max|high|limit|swapmax|current|min|low)(?:,memory(?:max|high|limit|swapmax|current|min|low))* report-builder(?:\.service)?)$'
+    display: systemctl show -p MemoryMax report-builder
+  - regex: '^systemctl show report-builder(?:\.service)? ?\| ?grep(?: -[ie]+)* ["'']?\^?memory[a-z]*["'']?$'
+    display: systemctl show report-builder | grep -i memory
+  - regex: '^(?:cat|head|less|more) /sys/fs/cgroup/system\.slice/report-builder\.service/memory\.max$'
+    display: cat /sys/fs/cgroup/system.slice/report-builder.service/memory.max
+hints:
+  - A "memory cgroup" OOM means a limit on this service's group was hit, not the host running out of RAM.
+  - systemd sets that limit from a unit property and can print the effective value of any property.
+  - Ask systemctl to show the service's hard memory ceiling property.
+explanation: |
+  `systemctl show -p MemoryMax report-builder` prints the effective hard limit, for example
+  `MemoryMax=2147483648` (2 GiB), whichever file or drop-in set it. `infinity` means no limit. The kernel
+  enforces it through `memory.max` in the service's cgroup, which you can also read directly.
+
+  What to look for:
+
+  - **MemoryMax** far below what the monthly reports need: when the cgroup reaches it and cannot reclaim
+    enough, the kernel kills a process inside the cgroup, even though the host has free RAM.
+  - **MemoryHigh**: a softer limit that throttles and reclaims hard before `MemoryMax` is reached; a
+    service that crawls before it dies often has one set.
+  - `/sys/fs/cgroup/system.slice/report-builder.service/memory.events` counts `oom_kill` events, and
+    `memory.peak` shows the highest usage, which helps size the new limit.
+
+  Next, find where the value comes from with `systemctl cat report-builder`, agree a realistic limit with the
+  configuration management team, and test it with `systemctl set-property --runtime report-builder MemoryMax=8G`.
+follow_up:
+  - MemoryMax= versus MemoryHigh=
+  - Reading memory.events in cgroup v2
+  - Global OOM versus cgroup OOM

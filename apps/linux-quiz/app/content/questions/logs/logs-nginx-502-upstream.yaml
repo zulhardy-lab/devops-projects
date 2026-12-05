@@ -1,0 +1,42 @@
+slug: logs-nginx-502-upstream
+title: The shop returns 502 Bad Gateway
+category: logs
+difficulty: beginner
+severity: SEV-2
+environment:
+  host: shop-web-03
+  os: Ubuntu 24.04
+  role: nginx reverse proxy in front of a gunicorn app on 127.0.0.1:8000
+  logs: /var/log/nginx/access.log and /var/log/nginx/error.log
+  last change: application release at 10:30
+incident: |
+  Since the 10:30 application release, every page of the online shop answers with **502 Bad Gateway**.
+  Nginx itself is up: the 502 page is nginx's own, and static images still load. A 502 means nginx
+  accepted the request but could not get a valid answer from the application behind it.
+
+  The access log only confirms what users see (`"GET / HTTP/1.1" 502`). Nginx writes the *reason* it
+  could not talk to the upstream into a different file.
+prompt: What command do you run to read the latest lines of nginx's error log?
+accepted:
+  - exact: tail /var/log/nginx/error.log
+  - regex: '^(?:tail(?: (?:-n ?\d+|-\d+|-f|-fn ?\d+|-nf|--lines[= ]\d+|--follow))*|less(?: \+[gf])?|cat) /var/log/nginx/error\.log(?: (?:-n ?\d+|-f))*(?: ?\| ?(?:tail|less)(?: -n ?\d+| -\d+)?)?$'
+    display: tail -n 50 /var/log/nginx/error.log
+hints:
+  - The access log says what happened; the other nginx log file says why.
+  - Nginx keeps its two logs side by side under /var/log/nginx, and you want the one for problems.
+  - Show the last lines of the error log file in that directory.
+explanation: |
+  `tail /var/log/nginx/error.log` shows the most recent problems nginx ran into. For a 502 you will
+  typically see one of these:
+
+  - `connect() failed (111: Connection refused) while connecting to upstream`: nothing listens on
+    `127.0.0.1:8000`; the application is down or listening on another port after the release.
+  - `upstream prematurely closed connection`: the app accepted the request and then crashed or was killed.
+  - `connect() to unix:/run/gunicorn.sock failed (2: No such file or directory)`: the socket path changed.
+
+  Use `tail -f` to watch new lines while you reload the page. Next, check the application itself
+  (its service status and its own log) based on which of these messages you found.
+follow_up:
+  - Access log versus error log in nginx
+  - What 502, 503 and 504 mean behind a reverse proxy
+  - Raising the nginx error_log level temporarily

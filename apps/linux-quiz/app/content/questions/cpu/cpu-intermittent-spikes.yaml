@@ -1,0 +1,46 @@
+slug: cpu-intermittent-spikes
+title: CPU hits 100% for a few seconds every few minutes
+category: cpu
+difficulty: intermediate
+severity: SEV-3
+environment:
+  host: shop-web-07
+  os: Ubuntu 24.04
+  cpus: 4
+  role: PHP-FPM web shop, cron jobs, node_exporter
+  last change: marketing added a "recently viewed" widget
+incident: |
+  Every three to five minutes, CPU on `shop-web-07` jumps to 100% on all four cores for 10–20 seconds,
+  and checkout requests time out during those bursts. Between bursts the host is 20% busy.
+
+  Every time you open `top`, the spike is already over by the time you look. `ps aux --sort=-%cpu` does not
+  help either: its `%CPU` is the average over each process's whole lifetime, so short bursts disappear. You
+  want a timestamped, per-process record of CPU use, one sample per second, that you can leave running in
+  `tmux` and read after the next burst.
+prompt: What command prints per-process CPU usage every second as a scrolling, timestamped log?
+accepted:
+  - regex: '^pidstat(?: (?:-u|-l|-ul|-lu|-h|-uh|-hu|-ulh|-luh|-hul|-u -l|-l -u))*(?: \d+){1,2}$'
+    display: pidstat -u 1
+hints:
+  - top and ps give you snapshots; you need a tool that prints a new report at a fixed interval and keeps the old ones on screen.
+  - The sysstat package has a per-process counterpart of mpstat and iostat.
+  - Run that per-process statistics tool with its CPU report and an interval of one second.
+explanation: |
+  `pidstat -u 1` prints, every second, a timestamped line for each process that used CPU in that second:
+  `%usr`, `%system`, `%CPU` and the command. Leave it running (`pidstat -u -l 1 | tee /tmp/cpu.log` keeps
+  the full command lines on disk) and search the output around the next burst.
+
+  What to look for:
+
+  - The same command appearing at the top of every burst, for example many `php-fpm` workers at 90–100%
+    each: then it is web traffic, probably the new widget's query or cache miss.
+  - A short-lived process that only exists during the burst, such as a cron job or `php` CLI script. With
+    `-l` you see its full command line, which tells you which job it is.
+
+  Without an interval, `pidstat` reports averages since each process started, which has the same blind spot
+  as `ps`. For processes that live less than a second, use `execsnoop` from bpfcc-tools, or check the cron
+  schedule (`crontab -l`, `/etc/cron.d/`) against the burst times.
+follow_up:
+  - Why ps %CPU is a lifetime average
+  - pidstat -t for per-thread CPU
+  - Catching short-lived processes with execsnoop

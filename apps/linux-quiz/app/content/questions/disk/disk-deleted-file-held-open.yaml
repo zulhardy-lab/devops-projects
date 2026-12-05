@@ -1,0 +1,64 @@
+slug: disk-deleted-file-held-open
+title: Deleted a 38 GB log, the disk is still full
+category: disk
+difficulty: intermediate
+severity: SEV-2
+environment:
+  host: api-gw-03
+  os: RHEL 9
+  role: nginx reverse proxy in front of the order API
+  filesystems: /var on its own 60 GB XFS volume
+  last change: on-call engineer deleted the access log with rm 20 minutes ago
+incident: |
+  `/var` on `api-gw-03` alerted at 99%. The on-call engineer found a 38 GB
+  `/var/log/nginx/access.log` (logrotate had been failing for weeks), ran `rm` on it and closed the alert.
+  Twenty minutes later it fired again:
+
+  ```
+  $ df -h /var
+  Filesystem             Size  Used Avail Use% Mounted on
+  /dev/mapper/rhel-var    60G   59G  1.1G  99% /var
+  $ du -xsh /var
+  21G     /var
+  ```
+
+  du counts 21 GB of files, df says 59 GB is used. The file is gone from the directory listing and nginx
+  is still serving traffic normally. Nobody has restarted or reloaded anything.
+prompt: What do you run to list files that have been deleted but are still held open by a running process?
+accepted:
+  - exact: lsof +L1
+  - regex: '^lsof(?: -[np]+)* \+l ?1(?: -[np]+)*(?: /var(?:/\S*)?)?(?: ?\| ?grep(?: -[iw]+)* (?:"[^"]*"|''[^'']*''|\S+))?$'
+    display: lsof -nP +L1 /var
+  - regex: '^lsof(?: -[np]+)*(?: /var/?)? ?\| ?grep(?: -[iw]+)* ["'']?\(?deleted\)?["'']?$'
+    display: lsof -nP | grep '(deleted)'
+  - regex: '^(?:find /proc/\*/fd -ls|ls -l /proc/\*/fd/?(?: 2> ?/dev/null)?) ?\| ?grep(?: -[iw]+)* ["'']?\(?deleted\)?["'']?$'
+    display: find /proc/*/fd -ls | grep deleted
+hints:
+  - rm only removes the name from the directory. The space is freed when nothing refers to the file any more.
+  - A process that had the file open when it was removed keeps it alive. A tool that lists open files can show these orphans, whose link count is zero.
+  - Ask the "list open files" tool for open files with fewer than one link.
+explanation: |
+  `lsof +L1` lists open files whose **link count** is below 1, meaning files that no longer have a name in
+  any directory but are still open by some process. The kernel only frees a file's blocks when the last
+  name *and* the last open file descriptor are gone, so du (which walks names) and df (which counts
+  blocks) disagree.
+
+  ```
+  COMMAND  PID  USER  FD  TYPE DEVICE    SIZE/OFF NLINK     NODE NAME
+  nginx   1312 nginx   5w  REG  253,2 40802189312     0  1835113 /var/log/nginx/access.log (deleted)
+  nginx   1313 nginx   5w  REG  253,2 40802189312     0  1835113 /var/log/nginx/access.log (deleted)
+  ```
+
+  What to look for:
+
+  - `NLINK 0` and `(deleted)` with a large `SIZE/OFF`: here nginx still writes to the old log.
+  - The PIDs and file descriptor numbers, which you need to release the space.
+
+  For nginx, `systemctl reload nginx` (or `nginx -s reopen`) makes it close and reopen its logs and the
+  38 GB comes back without dropping connections. If a process cannot reopen its logs, you can truncate
+  the file through its descriptor: `: > /proc/1312/fd/5`. Then fix logrotate, and next time truncate a
+  live log (`truncate -s 0`) instead of deleting it.
+follow_up:
+  - Inodes, links and why rm does not always free space
+  - Reopening logs with a reload or USR1
+  - logrotate copytruncate versus postrotate reload

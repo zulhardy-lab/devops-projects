@@ -1,0 +1,56 @@
+slug: permissions-restore-owned-by-root
+title: Gitea won't start after a restore
+category: permissions
+difficulty: beginner
+severity: SEV-2
+environment:
+  host: git-01
+  os: Ubuntu 24.04
+  role: internal Gitea server
+  service account: gitea (group gitea)
+  data: /var/lib/gitea/data
+  last change: data directory restored from backup as root an hour ago
+incident: |
+  A disk failure on `git-01` meant restoring `/var/lib/gitea/data` from last night's backup. The on-call
+  engineer mounted the backup and, as root, ran `cp -r /mnt/backup/gitea/data /var/lib/gitea/`. Since then
+  `gitea.service` fails at start-up:
+
+  ```
+  $ journalctl -u gitea -n 3 --no-pager
+  gitea[2210]: ... Failed to initialise ORM engine: open /var/lib/gitea/data/gitea.db: permission denied
+  $ ls -l /var/lib/gitea/data
+  drwxr-xr-x 2 root root     4096 Dec  5 09:58 avatars
+  -rw-r--r-- 1 root root 91226112 Dec  5 09:58 gitea.db
+  drwxr-xr-x 9 root root     4096 Dec  5 09:58 gitea-repositories
+  ```
+
+  The service runs as the `gitea` user. Before the disk failure everything under `data` belonged to it.
+prompt: What one command gives the whole data tree back to the gitea user and group?
+accepted:
+  - exact: chown -R gitea:gitea /var/lib/gitea/data
+  - regex: '^chown (?:-[rvhc]*r[rvhc]*|--recursive)(?: -[vhc]+)* gitea(?:[:.]gitea|:) /var/lib/gitea/data/?$'
+    display: 'chown -R gitea: /var/lib/gitea/data'
+hints:
+  - cp run as root creates new files owned by root unless told to preserve ownership.
+  - The modes are fine; it is the owner and group that are wrong, on every file in the tree.
+  - Change owner and group recursively to the service account on the data directory.
+explanation: |
+  `chown -R gitea:gitea /var/lib/gitea/data` sets the owner and group of the directory and everything
+  below it. `gitea:` (with a trailing colon) means the same here: the user and that user's login group.
+
+  Why it happened: `cp -r` creates new files, and new files belong to whoever runs `cp`, which was root.
+  `cp -a` (or `rsync -a`, or `tar` run as root) would have preserved the original owners.
+
+  What to check afterwards:
+
+  - `ls -l /var/lib/gitea/data` shows `gitea gitea`, then `systemctl restart gitea` and
+    `journalctl -u gitea -f`.
+  - Anything else that was restored, such as `/etc/gitea` (often `root:gitea` with mode 640) and the
+    repositories' hooks, which must stay executable.
+
+  Do not reach for `chmod -R 777`: it hides the real problem, makes every file world-writable and
+  executable, and Git hooks and SSH will complain or refuse to work.
+follow_up:
+  - cp -a, rsync -a and preserving ownership
+  - 'chown user:group versus user: versus :group'
+  - Why chmod 777 is never the fix

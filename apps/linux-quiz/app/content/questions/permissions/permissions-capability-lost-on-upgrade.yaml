@@ -1,0 +1,64 @@
+slug: permissions-capability-lost-on-upgrade
+title: Node can't bind 443 after a package upgrade
+category: permissions
+difficulty: advanced
+severity: SEV-1
+environment:
+  host: edge-04
+  os: Ubuntu 24.04
+  role: Node.js storefront listening directly on 443
+  service account: www-app (not root)
+  binary: /usr/bin/node from the nodejs package
+  last change: unattended-upgrades updated nodejs at 06:12
+incident: |
+  The storefront on `edge-04` is down. Its unit runs `node server.js` as the unprivileged user `www-app`,
+  which binds port 443 itself, and has worked that way for a year. This morning:
+
+  ```
+  $ journalctl -u storefront -n 4 --no-pager
+  storefront[9120]: Error: listen EACCES: permission denied 0.0.0.0:443
+  storefront[9120]:     at Server.setupListenHandle [as _listen2] (node:net:1882:21)
+  systemd[1]: storefront.service: Main process exited, code=exited, status=1/FAILURE
+  $ grep -E 'nodejs' /var/log/apt/history.log | tail -1
+  Upgrade: nodejs:amd64 (22.11.0-1nodesource1, 22.12.0-1nodesource1)
+  ```
+
+  Nothing else changed: the unit file is the same (no `AmbientCapabilities=`), nothing else listens on
+  443, and `sysctl net.ipv4.ip_unprivileged_port_start` is still 1024. The setup notes from last year say
+  only "gave node the bind permission".
+prompt: What do you run to check whether /usr/bin/node still has the privilege that let www-app bind port 443?
+accepted:
+  - exact: getcap /usr/bin/node
+  - regex: '^getcap(?: -v)? (?:/usr/bin/node|\$\((?:which|command -v) node\)|\$\(readlink -f (?:/usr/bin/node|\$\(which node\))\))$'
+    display: getcap $(readlink -f /usr/bin/node)
+  - regex: '^getcap -r /usr/bin(?:/| ?2> ?/dev/null| ?\| ?grep node)*$'
+    display: getcap -r /usr/bin 2>/dev/null
+  - regex: '^getfattr(?: -d)? -n security\.capability /usr/bin/node$'
+    display: getfattr -n security.capability /usr/bin/node
+hints:
+  - Ports below 1024 need root or one specific privilege. The unit grants nothing, so where else could a non-root process get it?
+  - That privilege can be stored on the executable itself as an extended attribute, and replacing the file during an upgrade throws it away.
+  - Ask for the file capabilities of the node binary.
+explanation: |
+  Binding a port below 1024 needs `CAP_NET_BIND_SERVICE`. The unit gives none, so last year someone must
+  have put it on the binary with `setcap cap_net_bind_service=+ep /usr/bin/node`. File capabilities live in
+  the `security.capability` extended attribute of that one file. A package upgrade unpacks a **new** file
+  in its place, so the attribute is gone. `getcap` shows it:
+
+  ```
+  $ getcap /usr/bin/node
+  $
+  ```
+
+  No output means no capabilities. A working binary would print
+  `/usr/bin/node cap_net_bind_service=ep`. If `/usr/bin/node` is a symlink, check the target
+  (`getcap $(readlink -f /usr/bin/node)`), because capabilities are on the real file.
+
+  To restore service now, run the `setcap` again. To stop it recurring, grant the capability where an
+  upgrade can't remove it: in the unit, with `AmbientCapabilities=CAP_NET_BIND_SERVICE` (and
+  `CapabilityBoundingSet=CAP_NET_BIND_SERVICE`), or put a reverse proxy on 443. A capability on the node
+  binary also lets **every** node script on the host bind low ports, which the unit setting does not.
+follow_up:
+  - Linux capabilities and CAP_NET_BIND_SERVICE
+  - setcap and getcap on file capabilities
+  - AmbientCapabilities in systemd units

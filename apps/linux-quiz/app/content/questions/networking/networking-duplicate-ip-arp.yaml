@@ -1,0 +1,59 @@
+slug: networking-duplicate-ip-arp
+title: LDAP fails for some clients, and SSH says the host key changed
+category: networking
+difficulty: advanced
+severity: SEV-2
+environment:
+  host: ldap-02
+  os: RHEL 9
+  role: OpenLDAP replica, 10.20.0.15/24 on ens192
+  network: flat server VLAN 10.20.0.0/24
+  last change: virtualisation team cloned several VMs from an old template yesterday
+incident: |
+  Since yesterday afternoon some clients fail to bind to `ldap-02` (10.20.0.15) with "connection reset by
+  peer", while others work. Which clients fail changes over time. Two engineers also saw this when they
+  SSH'd to the address:
+
+  ```
+  @    WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED!     @
+  ```
+
+  An hour later, the same SSH worked without a warning. On `ldap-02` itself everything is healthy: slapd
+  is running and listening, its logs show no errors, no resets, and the failing clients never appear in
+  them. `ip addr` shows 10.20.0.15 on `ens192` as expected. Yesterday the virtualisation team cloned
+  several VMs from an old template, which had static addresses.
+prompt: On ldap-02, what do you run to find out whether another machine on the VLAN also answers ARP for 10.20.0.15?
+accepted:
+  - exact: arping -D -I ens192 10.20.0.15
+  - regex: '^arping(?: (?:-[dfqb]+|-i ?ens192|-c ?\d+|-w ?\d+))+ 10\.20\.0\.15$'
+    display: arping -D -I ens192 -c 3 10.20.0.15
+hints:
+  - A different SSH host key at the same address means a different machine answered. The failing clients never reach ldap-02 at all.
+  - Clients find the machine behind an IP through ARP, and their caches keep whichever reply they got last. Two hosts claiming one address take turns.
+  - Use the ARP ping tool from ldap-02, in duplicate address detection mode on ens192, for its own address.
+explanation: |
+  `arping -D -I ens192 10.20.0.15` runs duplicate address detection: it broadcasts an ARP request for
+  10.20.0.15 out of `ens192` (with source 0.0.0.0, so it does not disturb anyone's cache) and reports
+  whether any **other** machine answers. `ldap-02` never answers its own probe.
+
+  ```
+  Unicast reply from 10.20.0.15 [52:54:00:3A:91:C7]  0.712ms
+  Received 1 response(s)
+  ```
+
+  What to look for:
+
+  - **Any reply**: another host holds the same address. Its MAC is in the reply; compare it with
+    `ip link show ens192`. That MAC is the clone. The OUI (`52:54:00` is KVM/QEMU) and the switch's MAC
+    address table, or the hypervisor inventory, tell you which VM it is.
+  - **`Received 0 response(s)`**: no duplicate right now. Repeat it, since a clone may be powered off,
+    and check a failing client's `ip neigh show 10.20.0.15` for a MAC that is not `ldap-02`'s.
+
+  This explains every symptom: clients whose ARP cache points at the clone hit a machine without slapd
+  (reset) and with a different SSH host key, and it changes as caches expire. Shut down or re-address the
+  clone, then let clients' ARP entries refresh (or send gratuitous ARP from `ldap-02` with
+  `arping -U -I ens192 10.20.0.15`).
+follow_up:
+  - How ARP caches flip between two hosts with the same IP
+  - Duplicate address detection and gratuitous ARP
+  - Finding a host by MAC address in the switch table

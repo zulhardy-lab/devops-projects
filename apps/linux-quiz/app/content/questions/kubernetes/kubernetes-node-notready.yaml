@@ -1,0 +1,55 @@
+slug: kubernetes-node-notready
+title: A worker node went NotReady
+category: kubernetes
+difficulty: intermediate
+severity: SEV-2
+environment:
+  cluster: k8s-prod-eu (5 worker nodes)
+  node: k8s-wrk-04
+  node os: Ubuntu 24.04, containerd
+  last change: none recorded
+incident: |
+  The alert `KubeNodeNotReady` fired for `k8s-wrk-04` eight minutes ago. `kubectl get nodes` shows:
+
+  ```
+  NAME         STATUS     ROLES    AGE    VERSION
+  k8s-wrk-01   Ready      <none>   212d   v1.30.4
+  k8s-wrk-02   Ready      <none>   212d   v1.30.4
+  k8s-wrk-03   Ready      <none>   212d   v1.30.4
+  k8s-wrk-04   NotReady   <none>   212d   v1.30.4
+  k8s-wrk-05   Ready      <none>   98d    v1.30.4
+  ```
+
+  Pods on the node show `Running` but their readiness probes have stopped updating. `kubectl top node
+  k8s-wrk-04` returns `metrics not available yet`. The node still answers ping. Before you open an SSH
+  session, you want to know what the control plane last heard from it.
+prompt: What do you run to see k8s-wrk-04's conditions and the events that explain why it is NotReady?
+accepted:
+  - exact: kubectl describe node k8s-wrk-04
+  - regex: '^kubectl describe (?:nodes?|no)(?:/| )k8s-wrk-04$'
+    display: kubectl describe no/k8s-wrk-04
+  - regex: '^kubectl get (?:nodes?|no)(?:/| )k8s-wrk-04 (?:-o ?|--output[= ])(?:yaml|json)$'
+    display: kubectl get node k8s-wrk-04 -o yaml
+hints:
+  - NotReady is only a summary; the node object holds several separate conditions, each with a reason and a timestamp.
+  - The kubelet on each node reports conditions such as MemoryPressure, DiskPressure, PIDPressure and Ready to the API server.
+  - Use the kubectl verb that prints one object's full details, conditions and events, for this node.
+explanation: |
+  `kubectl describe node k8s-wrk-04` prints the node's **Conditions** table (each with status, last
+  heartbeat and reason), its capacity and allocated resources, the pods on it, and recent **Events**.
+
+  What to look for:
+
+  - Every condition `Unknown` with `Kubelet stopped posting node status`: the API server has not heard
+    from the kubelet at all. The kubelet or containerd may be down, the node may be hung, or the network
+    to the control plane may be broken. This matches the stale probes and missing metrics. Next, SSH in
+    and check `systemctl status kubelet` and `journalctl -u kubelet`.
+  - `Ready False` with a reason such as `container runtime is down` or a CNI error, or `DiskPressure True`:
+    the kubelet is alive and tells you what is wrong.
+
+  After about five minutes of `Unknown`, Kubernetes taints the node `unreachable` and starts evicting pods
+  so they run elsewhere. Cordon the node (`kubectl cordon k8s-wrk-04`) while you repair it.
+follow_up:
+  - Node conditions and the node lifecycle controller
+  - Taint-based evictions and tolerationSeconds
+  - Node leases and kubelet heartbeats

@@ -1,0 +1,48 @@
+slug: permissions-script-denied
+title: The deploy script says Permission denied
+category: permissions
+difficulty: beginner
+severity: SEV-4
+environment:
+  host: build-01
+  os: Ubuntu 24.04
+  role: build and deploy box
+  directory: /opt/deploy
+  last change: script copied in from a shared drive
+incident: |
+  A colleague copied an updated deploy script, `run.sh`, into `/opt/deploy` on `build-01` from a network
+  share. Now, from inside `/opt/deploy`, running `./run.sh` fails at once with
+  `bash: ./run.sh: Permission denied`. The previous version of the script ran fine from the same account
+  yesterday. Other scripts in the directory still run, and `cat run.sh` prints the script as expected.
+prompt: Before changing anything, what do you run first to see run.sh's permissions and owner?
+accepted:
+  - exact: ls -l run.sh
+  - exact: ls -l /opt/deploy/run.sh
+  - exact: stat run.sh
+  - regex: '^ls -[a-z]*l[a-z]*(?: (?:(?:/opt/deploy/|\./)?run\.sh|/opt/deploy/?|\.))?$'
+    display: ls -la /opt/deploy
+  - regex: '^stat (?:/opt/deploy/|\./)?run\.sh$'
+    display: stat /opt/deploy/run.sh
+  - regex: '^namei -[a-z]*l[a-z]* (?:/opt/deploy/|\./)?run\.sh$'
+    display: namei -l /opt/deploy/run.sh
+hints:
+  - '"Permission denied" while the file is still readable points at the mode bits, not the contents.'
+  - The everyday directory-listing command has a long format that shows mode, owner and group.
+  - Run the listing command with its long-format flag on the script.
+explanation: |
+  `ls -l run.sh` shows the file's mode, owner, group, size and date, for example
+  `-rw-r--r-- 1 deploy deploy 2210 Dec  4 09:12 run.sh`.
+
+  What to look for:
+
+  - No `x` in the mode (`-rw-r--r--`): the copy lost its execute bit, which is common when files come from a
+    network share or an archive. Fix it with `chmod +x run.sh` (or `chmod 750 run.sh` for a tighter mode).
+  - An unexpected owner or group: you may need `chown` so the deploy account owns it again.
+  - If the mode looks right, check that the filesystem is not mounted `noexec` (`findmnt -T /opt/deploy`) and
+    that the first line is a valid `#!` line without Windows line endings.
+
+  You can always run the script with `bash run.sh` as a one-off, but fixing the mode is the real cure.
+follow_up:
+  - Reading the ls -l mode string
+  - chmod symbolic versus numeric modes
+  - The noexec mount option

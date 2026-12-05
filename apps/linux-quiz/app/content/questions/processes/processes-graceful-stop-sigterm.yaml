@@ -1,0 +1,55 @@
+slug: processes-graceful-stop-sigterm
+title: Stop the import without corrupting the ledger
+category: processes
+difficulty: beginner
+severity: SEV-2
+environment:
+  host: fin-batch-02
+  os: RHEL 9
+  role: finance batch server
+  job: ledger-import, started by hand by a colleague
+  last change: a corrected bank statement file was delivered at 08:40
+incident: |
+  At 08:30 a colleague started `ledger-import` by hand on `fin-batch-02` to load this morning's bank
+  statement. At 08:40 the bank sent a corrected file: the import is loading the wrong one and has to be
+  stopped before it reaches the posting stage. The colleague has gone into a meeting and their terminal
+  is not reachable, but you have root on the host and already found the process:
+
+  ```
+  $ pgrep -a ledger-import
+  41822 /usr/bin/python3 /opt/ledger/bin/ledger-import --file /data/in/stmt-1205.csv
+  ```
+
+  The tool's README says: "On shutdown request the importer rolls back the open batch and removes its
+  lock file `/run/ledger-import.lock`. If it is killed outright, the batch stays half-written and the
+  lock must be cleared by hand."
+prompt: What command do you run to stop PID 41822 so that its shutdown handler can roll back and clean up?
+accepted:
+  - exact: kill 41822
+  - exact: kill -15 41822
+  - exact: kill -term 41822
+  - regex: '^kill (?:-(?:15|term|sigterm)|-s ?(?:15|term|sigterm)|--signal[= ]?(?:15|term|sigterm)|-n ?15) 41822$'
+    display: kill -s SIGTERM 41822
+hints:
+  - Stopping a process means sending it a signal. Some signals can be caught and handled by the program, one cannot.
+  - The polite request to exit is the default signal the kill command sends when you do not name one.
+  - Send signal number 15 to that PID, or just use kill with the PID and no signal option.
+explanation: |
+  `kill 41822` sends **SIGTERM** (signal 15), the default. SIGTERM is a request: the program can catch it,
+  run its shutdown handler (here: roll back the open batch, remove the lock file) and exit on its own.
+  `kill -9` sends **SIGKILL**, which cannot be caught: the kernel removes the process immediately, with no
+  cleanup, which is exactly the half-written batch and stale lock the README warns about.
+
+  What to look for:
+
+  - `kill` prints nothing on success. Check with `pgrep -a ledger-import` or `ps -p 41822` a few seconds
+    later; a clean shutdown can take a moment.
+  - The lock file `/run/ledger-import.lock` should be gone and the importer's log should mention a
+    rollback.
+
+  Only if the process ignores SIGTERM for a reasonable time (it may be stuck) escalate to `kill -9 41822`,
+  then clear the lock and check the batch by hand. Afterwards, run the import again with the corrected file.
+follow_up:
+  - SIGTERM, SIGINT and SIGKILL compared
+  - Why kill -9 should be the last resort
+  - Writing signal handlers that clean up

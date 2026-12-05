@@ -1,0 +1,45 @@
+slug: logs-errors-since-deploy
+title: Something broke after the 14:05 config run
+category: logs
+difficulty: intermediate
+severity: SEV-2
+environment:
+  host: api-gw-02
+  os: RHEL 9
+  role: API gateway with haproxy, keepalived, chronyd and a metrics agent
+  journal: persistent, 40 days kept
+  last change: Ansible configuration run at 14:05 today
+incident: |
+  At 14:05 today an Ansible run pushed new configuration to `api-gw-02`, touching several services at
+  once. Since then about 3% of API calls fail, and nobody knows which component is responsible.
+
+  The journal on this host is busy: tens of thousands of info and debug lines per hour, and 40 days of
+  history. Reading it unfiltered is hopeless. You want a short list of only the serious messages, from
+  every unit, starting at the time of the change.
+prompt: What single journalctl command shows only messages of priority error or worse, from all units, since 14:05 today?
+accepted:
+  - exact: journalctl -p err --since 14:05
+  - regex: '^journalctl(?=.* (?:-p ?|--priority[= ])(?:err|3|0\.\.3|emerg\.\.err)(?: |$))(?=.* (?:-s ?|--since[= ])(?:"[^"]*14:05[^"]*"|''[^'']*14:05[^'']*''|14:05(?::00)?)(?: |$))(?: (?:-p ?(?:err|3|0\.\.3|emerg\.\.err)|--priority[= ](?:err|3|0\.\.3|emerg\.\.err)|-s ?(?:"[^"]*"|''[^'']*''|\S+)|--since[= ](?:"[^"]*"|''[^'']*''|\S+)|-[bexr]+|--no-pager|-n ?\d+|-o ?\S+|--output[= ]\S+))+$'
+    display: journalctl -p err --since "14:05" --no-pager
+hints:
+  - Two filters are needed at once, one on severity and one on time; no unit filter, because you do not know the culprit.
+  - journalctl has an option for the syslog priority level and another for the start of a time window.
+  - Combine the priority option set to err with the since option set to today's 14:05.
+explanation: |
+  `journalctl -p err --since 14:05` keeps only messages at priority `err` (3) or more severe (`crit`,
+  `alert`, `emerg`) and starts the window at 14:05 today. Across all units this typically shrinks
+  thousands of lines to a handful.
+
+  What to look for:
+
+  - **Which units appear** (shown after the host name): the one that started erroring right after 14:05
+    is your prime suspect, for example `haproxy[2211]: Server api/app3 is DOWN`.
+  - **The first error**, not the loudest: later errors are often consequences.
+  - Add `-o short-precise` for sub-second timestamps if you need to order events across services.
+
+  Next, follow the suspect unit with `journalctl -u <unit> --since 14:05` to see its warnings and info
+  lines around the first error, and compare its configuration with the previous version.
+follow_up:
+  - Syslog priority levels 0 to 7
+  - Time expressions accepted by --since and --until
+  - Combining journal filters

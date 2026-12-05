@@ -1,0 +1,59 @@
+slug: networking-default-route-missing
+title: Build runner cannot reach anything outside its subnet
+category: networking
+difficulty: beginner
+severity: SEV-3
+environment:
+  host: build-runner-07
+  os: Ubuntu 24.04
+  role: CI build runner
+  address: 10.40.12.37/24 on ens18
+  last change: netplan changed from DHCP to a static address yesterday evening
+incident: |
+  Every CI job on `build-runner-07` has failed since last night. The first failing step is the package
+  update:
+
+  ```
+  Err:1 http://archive.ubuntu.com/ubuntu noble InRelease
+    Could not connect to archive.ubuntu.com:80 (185.125.190.36), connect (101: Network is unreachable)
+  ```
+
+  You can SSH to the runner from the jump host in the same `10.40.12.0/24` subnet, and `ping 10.40.12.1`
+  (the subnet's router) answers. Yesterday evening someone switched the runner's netplan file from DHCP to a
+  static address.
+prompt: What do you run on build-runner-07 to show its routing table and check whether it has a default route?
+accepted:
+  - exact: ip route
+  - regex: '^ip (?:-4 )?(?:r|ro|rou|route)(?: (?:s|sh|show|list|ls))?(?: default)?$'
+    display: ip -4 route show
+  - regex: '^ip (?:-4 )?(?:r|ro|route) get \d{1,3}(?:\.\d{1,3}){3}$'
+    display: ip route get 185.125.190.36
+  - exact: route -n
+  - regex: '^netstat -(?:rn|nr)$'
+    display: netstat -rn
+hints:
+  - '"Network is unreachable" is the kernel saying it has no route for that destination at all, before any packet leaves.'
+  - The router of the subnet answers, so the question is whether the host knows to send outside traffic to it.
+  - Ask the ip tool to show the route table and look for a line starting with "default".
+explanation: |
+  `ip route` prints the kernel routing table. A healthy single-NIC host has two kinds of lines:
+
+  ```
+  default via 10.40.12.1 dev ens18 proto static
+  10.40.12.0/24 dev ens18 proto kernel scope link src 10.40.12.37
+  ```
+
+  What to look for:
+
+  - **No `default via ...` line**: the host only knows its own subnet, so anything else fails at once with
+    "Network is unreachable". This is the classic result of a netplan file that sets `addresses:` but no
+    `routes:` (or the old `gateway4:`) after leaving DHCP, which used to supply the gateway.
+  - **A default route via the wrong address**: you would see timeouts rather than "unreachable".
+
+  Fix the netplan file by adding `routes: [{to: default, via: 10.40.12.1}]` under the interface, then run
+  `netplan try` so the change rolls back by itself if it cuts you off. Check with
+  `ip route get 185.125.190.36`.
+follow_up:
+  - Network is unreachable versus connection timed out
+  - Static routes in netplan and why netplan try is safer than netplan apply
+  - Reading ip route get

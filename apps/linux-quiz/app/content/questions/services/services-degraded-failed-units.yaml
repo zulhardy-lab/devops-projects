@@ -1,0 +1,50 @@
+slug: services-degraded-failed-units
+title: The host reports a degraded system state
+category: services
+difficulty: beginner
+severity: SEV-4
+environment:
+  host: ci-runner-07
+  os: Ubuntu 24.04
+  role: CI build runner
+  last change: base image rebuilt and host reprovisioned yesterday
+incident: |
+  The monitoring agent on `ci-runner-07` raised a warning overnight: **systemd system state is degraded**.
+  Builds still run, so it is not urgent, but the check only goes green once the state is `running` again.
+  You logged in and confirmed it:
+
+  ```
+  $ systemctl is-system-running
+  degraded
+  ```
+
+  "Degraded" means the system booted, but at least one unit is in a failed state. You don't know which one
+  yet; the runner has a few dozen services and timers.
+prompt: What do you run to list exactly which units are in the failed state?
+accepted:
+  - exact: systemctl --failed
+  - exact: systemctl list-units --failed
+  - exact: systemctl list-units --state=failed
+  - regex: '^(?=.*(?:--failed|--state[= ]failed))systemctl(?: (?:list-units|--failed|--state[= ]failed|--all|-a|--no-pager|--no-legend|--type[= ]service|-t service))+$'
+    display: systemctl list-units --state=failed --no-pager
+hints:
+  - Don't check services one at a time; ask systemd for a filtered list.
+  - systemctl can list units filtered by their state, and there is a dedicated shortcut flag for this state.
+  - Run systemctl with the flag named after the state you are looking for.
+explanation: |
+  `systemctl --failed` (short for `systemctl list-units --state=failed`) lists every loaded unit whose
+  active state is `failed`, with its LOAD, ACTIVE and SUB columns. That list is exactly what makes
+  `is-system-running` say `degraded`.
+
+  What to look for:
+
+  - The unit name and type: a failed `.service` is usually a real problem; a failed `.mount` or a one-shot
+    unit left over from provisioning (for example a cloud-init or first-boot helper) may be harmless.
+  - Then run `systemctl status <unit>` on each one to see why it failed.
+
+  When a unit is fixed (or is intentionally gone), `systemctl reset-failed <unit>` clears the failed state
+  and the system returns to `running`.
+follow_up:
+  - What is-system-running states mean
+  - Clearing a failed unit with reset-failed
+  - Filtering systemctl list-units by type and state

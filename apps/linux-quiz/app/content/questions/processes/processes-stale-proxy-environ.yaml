@@ -1,0 +1,65 @@
+slug: processes-stale-proxy-environ
+title: The gateway still uses the decommissioned proxy
+category: processes
+difficulty: advanced
+severity: SEV-1
+environment:
+  host: pay-gw-01
+  os: Ubuntu 24.04
+  role: payment gateway (Java), calls the card processor over HTTPS
+  last change: old outbound proxy 10.20.0.5 switched off at 06:00
+  note: gateway restarted by hand during an incident three weeks ago
+incident: |
+  At 06:00 the network team switched off the old outbound proxy `10.20.0.5:3128`; all hosts were supposed
+  to have been moved to direct egress weeks ago. Since then every card payment on `pay-gw-01` fails:
+
+  ```
+  ERROR ProcessorClient - connect to 10.20.0.5:3128 timed out
+  ```
+
+  You have checked: the gateway's `application.yml` has no proxy settings, `/etc/environment` and
+  `/etc/profile.d/` contain none, and `systemctl show -p Environment payments-gateway` is empty. In fact
+  `systemctl status payments-gateway` says **inactive (dead)**, yet the port is being served:
+
+  ```
+  # pgrep -a java
+  2290 java -jar /opt/payments/gateway.jar
+  # ps -o ppid= -p 2290
+        1
+  ```
+
+  The change log shows that during an incident three weeks ago someone restarted the gateway by hand from
+  their own shell.
+prompt: What one command shows you the environment variables that the running process 2290 actually has?
+accepted:
+  - exact: tr '\0' '\n' < /proc/2290/environ
+  - exact: cat /proc/2290/environ | tr '\0' '\n'
+  - regex: '^(?:tr (?:''\\0''|"\\0"|''\\000''|"\\000"|\\\\0) (?:''\\n''|"\\n"|\\\\n) ?< ?/proc/2290/environ|cat /proc/2290/environ ?\| ?tr (?:''\\0''|"\\0"|''\\000''|"\\000"|\\\\0) (?:''\\n''|"\\n"|\\\\n)|strings(?: -\w+)* /proc/2290/environ|xargs -0(?: -n ?1| -l ?1)* (?:-a /proc/2290/environ|< ?/proc/2290/environ)(?: -n ?1)?|cat(?: -v)? /proc/2290/environ)(?: ?\| ?(?:grep(?: -[iaw]+)* \S+|sort|less))?$'
+    display: tr '\0' '\n' < /proc/2290/environ | grep -i proxy
+  - regex: '^grep(?: -[aiwz]+)+ \S+ /proc/2290/environ$'
+    display: grep -az -i proxy /proc/2290/environ
+  - regex: '^ps (?:e|ew+)(?: -p ?| p ?| )2290$|^ps (?:e|ew+)p ?2290$'
+    display: ps eww -p 2290
+hints:
+  - Configuration files show what a newly started process would get. A running process keeps the environment it was started with, whatever the files say today.
+  - The kernel exposes each process's environment, as it was at exec, in a file under /proc/<pid>.
+  - Read /proc/2290/environ; its entries are separated by NUL bytes, so translate those into newlines.
+explanation: |
+  `tr '\0' '\n' < /proc/2290/environ` prints the environment the process received when it was started,
+  one variable per line (the file separates them with NUL bytes, which is why plain `cat` runs them
+  together). No configuration file you checked can show this: the environment is copied into a process
+  at `exec()` and never re-read.
+
+  The clues add up: systemd says the unit is dead, the process's parent is PID 1 (it was orphaned when
+  the shell that started it exited, for example with `nohup`), so it was never started by systemd with the
+  unit's clean environment. Expect to find something like `https_proxy=http://10.20.0.5:3128` or
+  `JAVA_TOOL_OPTIONS=-Dhttps.proxyHost=10.20.0.5` inherited from that engineer's shell profile.
+  `cat /proc/2290/cmdline | tr '\0' ' '` is worth a look too, for `-D` proxy flags on the command line.
+
+  Next, restore the managed setup: stop the stray process gracefully (`kill 2290`), start the gateway with
+  `systemctl start payments-gateway`, and confirm with the same command on the new PID that no proxy
+  variable remains. Then remove the proxy export from the engineer's profile so it does not happen again.
+follow_up:
+  - /proc/<pid>/environ, cmdline and status
+  - Why a process never sees later environment changes
+  - Processes started outside systemd and how to find them

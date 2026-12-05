@@ -1,0 +1,22 @@
+# Global command aliases (spec section 8.1, step 3). Each `pattern` is a Python regex applied with
+# fullmatch to the already-normalised (lower-case) answer; `replacement` is passed to match.expand.
+# They run once each, in this order, so a later alias sees the rewrite of an earlier one.
+# Only syntax that means the same thing on every question belongs here.
+- pattern: '^service (\S+) (status|start|stop|restart)$'
+  replacement: 'systemctl \2 \1'
+  note: SysV-style service wrapper; same as the systemctl verb on a systemd host.
+- pattern: '^systemctl (status|start|stop|restart|reload|enable|disable|is-active|is-enabled|is-failed) (\S+)\.service$'
+  replacement: 'systemctl \1 \2'
+  note: The .service suffix is implied when a unit name has none.
+- pattern: '^ip a$'
+  replacement: 'ip addr'
+  note: Abbreviated ip object name.
+- pattern: '^ip (?:a|addr|address)(?: (?:s|sh|show))?$'
+  replacement: 'ip addr'
+  note: '"ip address show", "ip addr s" and "ip addr" print the same thing.'
+- pattern: '^ip (?:r|ro|route)(?: (?:s|sh|show|list))?$'
+  replacement: 'ip route'
+  note: Abbreviated forms of "ip route show".
+- pattern: '^ip (?:l|link)(?: (?:s|sh|show))?$'
+  replacement: 'ip link'
+  note: Abbreviated forms of "ip link show".

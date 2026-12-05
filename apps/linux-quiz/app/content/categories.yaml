@@ -1,0 +1,34 @@
+# Quiz categories in display order. `slug` is referenced by each question's `category` field.
+- slug: logs
+  name: Logs
+  description: Find the evidence first by reading the system journal and application log files.
+- slug: services
+  name: Services (systemd)
+  description: Check, start, stop and debug the services that systemd manages.
+- slug: processes
+  name: Processes
+  description: Find, inspect and control running processes and the resources they hold.
+- slug: cpu
+  name: CPU
+  description: Work out what is keeping the processors busy and why the load average is high.
+- slug: memory
+  name: Memory
+  description: Spot memory pressure, swapping and out-of-memory kills before they take a host down.
+- slug: disk
+  name: Disk
+  description: Track down full filesystems, exhausted inodes and slow storage.
+- slug: networking
+  name: Networking
+  description: Check addresses, routes, listening ports, DNS and connectivity from the host's side.
+- slug: permissions
+  name: Permissions
+  description: Untangle file modes, ownership, groups and access denials.
+- slug: packages
+  name: Package management
+  description: Inspect, install, upgrade and repair software packages with the distribution's tools.
+- slug: docker
+  name: Docker
+  description: Debug containers that exit, restart, cannot reach the network or fill the disk.
+- slug: kubernetes
+  name: Kubernetes
+  description: Diagnose pods that will not schedule, start or stay running in a cluster.

@@ -1,0 +1,65 @@
+slug: disk-du-var-culprit
+title: /var hit 100% on the build runner
+category: disk
+difficulty: beginner
+severity: SEV-2
+environment:
+  host: build-07
+  os: Ubuntu 24.04
+  role: CI runner (GitLab Runner with the Docker executor)
+  filesystems: /var on its own 200 GB volume
+  last change: nightly cache cleanup job removed from cron during a migration
+incident: |
+  Pipelines on `build-07` started failing at 02:00 with `write /var/lib/docker/tmp/...: no space left on device`.
+  You already ran `df -h`:
+
+  ```
+  Filesystem                 Size  Used Avail Use% Mounted on
+  /dev/mapper/vg0-root        40G   11G   27G  29% /
+  /dev/mapper/vg0-var        196G  196G     0 100% /var
+  ```
+
+  So it is `/var`. On this runner `/var` holds Docker images and build caches, the runner's own cache,
+  logs, and the apt cache, and any of them could have grown. Before you delete anything you want to know
+  which one ate the space.
+prompt: What command shows how much space each directory directly under /var uses, so you can see which one grew?
+accepted:
+  - exact: du -sh /var/*
+  - exact: du -xh --max-depth=1 /var | sort -h
+  - regex: '^du(?=.*(?: -[hxc]*s|--summarize))(?: -[shxc]+| --summarize| --human-readable| --one-file-system)+ /var/\*(?: ?\| ?sort -[a-z]*[hn][a-z]*(?: ?\| ?(?:tail|head)(?: -n ?\d+| -\d+)?)?)?$'
+    display: du -xsh /var/* | sort -h
+  - regex: '^du(?=.*(?:--max-depth[= ]1(?: |$)|-[hxc]*d ?1(?: |$)))(?: (?:-[hxc]+|-[hxc]*d ?1|--max-depth[= ]1|--human-readable|--one-file-system))+ /var/?(?: (?:-[hxc]+|-[hxc]*d ?1|--max-depth[= ]1|--human-readable|--one-file-system))*(?: ?\| ?sort -[a-z]*[hn][a-z]*(?: ?\| ?(?:tail|head)(?: -n ?\d+| -\d+)?)?)?$'
+    display: du -h -d1 /var | sort -h
+  - regex: '^ncdu(?: -x)? /var/?$'
+    display: ncdu -x /var
+hints:
+  - df tells you which filesystem is full; a different tool adds up the size of the files under each directory.
+  - You only want one line per top-level directory under /var, not every file and subdirectory.
+  - Use the "disk usage" command with a summary per entry (or a depth of 1) and human-readable sizes, and sort the result.
+explanation: |
+  `du -xh --max-depth=1 /var | sort -h` adds up the space used under each first-level directory of `/var`
+  and sorts the result so the biggest is last. `du -sh /var/*` gives the same view (one summary line per
+  entry). `-x` keeps du on the `/var` filesystem, so a different volume mounted below it does not
+  confuse the totals.
+
+  ```
+  1.2G    /var/log
+  9.8G    /var/cache
+  184G    /var/lib
+  196G    /var
+  ```
+
+  What to look for:
+
+  - One directory holding most of the space, here `/var/lib`. Repeat one level down
+    (`du -xh -d1 /var/lib | sort -h`) until you reach the culprit, most likely `/var/lib/docker`.
+  - If the totals add up to much less than `df` reports, something else is going on: a deleted file still
+    held open (`lsof +L1`) or files hidden underneath a mount point.
+
+  For Docker, check `docker system df`, then reclaim space with `docker system prune` (or
+  `docker builder prune` for the build cache) and put the nightly cleanup job back. Do not delete files
+  under `/var/lib/docker` by hand.
+follow_up:
+  - Walking down the tree with du -d1 and sort -h
+  - Reclaiming Docker build cache safely
+  - Why du and df can disagree

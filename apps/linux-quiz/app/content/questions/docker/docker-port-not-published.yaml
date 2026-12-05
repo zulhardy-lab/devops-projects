@@ -1,0 +1,53 @@
+slug: docker-port-not-published
+title: The container is up, but the port refuses connections
+category: docker
+difficulty: beginner
+severity: SEV-3
+environment:
+  host: web-03
+  os: Ubuntu 24.04
+  engine: Docker 27
+  container: shop-web
+  last change: shop-web recreated by a colleague this morning to change one environment variable
+incident: |
+  This morning a colleague recreated the `shop-web` container on `web-03` to change one environment
+  variable. They typed the `docker run` command by hand rather than using the deploy script.
+
+  Since then the reverse proxy reports the shop as down. On `web-03`:
+
+  - `docker ps` lists `shop-web` as `Up 2 hours`.
+  - `docker logs shop-web` ends with `Listening on 0.0.0.0:8080`, as it always did.
+  - `curl http://localhost:8080/` on the host fails with `Connection refused`.
+
+  The application looks healthy inside the container; the question is whether the host can reach it.
+prompt: Which docker command lists the port mappings of shop-web, that is, which host ports its container ports are published on?
+accepted:
+  - exact: docker port shop-web
+  - exact: docker container port shop-web
+  - regex: '^docker (?:container )?port shop-web(?: 8080(?:/tcp)?)?$'
+    display: docker port shop-web 8080/tcp
+hints:
+  - The app listens on 8080 inside the container, but that says nothing about which port, if any, the host forwards to it.
+  - A container port is only reachable from the host when it was published with -p when the container was created.
+  - There is a docker subcommand named after what you want to see; give it the container's name.
+explanation: |
+  `docker port shop-web` prints each published container port and the host address and port it is mapped
+  to, for example `8080/tcp -> 0.0.0.0:8080`. It is the shortest way to check the one thing that changed
+  when the container was recreated by hand.
+
+  What to look for:
+
+  - **No output at all**: nothing is published. The `-p 8080:8080` flag was left out, so the app is only
+    reachable on the container's own IP on the Docker network.
+  - **`8080/tcp -> 0.0.0.0:32768`**: the container was started with `-p 8080` (only the container port),
+    so Docker picked a random host port.
+  - **`8080/tcp -> 127.0.0.1:8080`**: published only on loopback; local curl works but a proxy on
+    another host cannot reach it.
+
+  Next, recreate the container with the right mapping (`docker rm -f shop-web`, then
+  `docker run -d --name shop-web -p 8080:8080 ...`), preferably with the deploy script or a compose file
+  so the flags are not retyped by hand. A container's port mappings cannot be changed while it exists.
+follow_up:
+  - -p host:container versus -p container versus EXPOSE
+  - Publishing on 127.0.0.1 only
+  - Why port mappings need the container to be recreated

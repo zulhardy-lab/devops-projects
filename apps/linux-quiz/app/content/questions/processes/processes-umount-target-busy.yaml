@@ -1,0 +1,58 @@
+slug: processes-umount-target-busy
+title: The archive volume will not unmount
+category: processes
+difficulty: intermediate
+severity: SEV-3
+environment:
+  host: arch-01
+  os: RHEL 9
+  role: document archive server
+  mount: /mnt/archive (XFS on a SAN LUN)
+  change window: 22:00-23:00 tonight, LUN migration
+incident: |
+  Tonight's change on `arch-01` moves the archive LUN to a new storage array. Step one of the runbook is
+  to unmount it, and it fails:
+
+  ```
+  # umount /mnt/archive
+  umount: /mnt/archive: target is busy.
+  ```
+
+  The archive application was stopped with `systemctl stop archive-api` ten minutes ago and is shown as
+  inactive. Several admins are logged in for the change, the indexing cron job may or may not have run,
+  and the window closes in under an hour. Forcing the unmount risks losing writes that are still in
+  flight, so first you want to know exactly who is using the filesystem.
+prompt: What command lists the processes, with their PIDs and users, that are using anything on the /mnt/archive filesystem?
+accepted:
+  - exact: fuser -vm /mnt/archive
+  - exact: fuser -mv /mnt/archive
+  - regex: '^fuser(?: -[vu]+)* -[vu]*[mc][mcvu]*(?: -[vmcu]+)* /mnt/archive/?$'
+    display: fuser -v -m /mnt/archive
+  - regex: '^lsof(?: -[npw]+)*(?: \+f --| \+d)? /mnt/archive/?$'
+    display: lsof /mnt/archive
+hints:
+  - '"Target is busy" means some process has a file open on that filesystem, or is using a directory on it as its working directory.'
+  - Two classic tools map files and filesystems to the processes that use them; one of them has an option that covers the whole mounted filesystem, not just one path.
+  - Use fuser with the mount option and the verbose option on the mount point.
+explanation: |
+  `fuser -vm /mnt/archive` lists every process that uses any file on the filesystem mounted at
+  `/mnt/archive`: `-m` means "the whole mounted filesystem", `-v` prints USER, PID, ACCESS and COMMAND.
+  Without `-m`, fuser only checks the directory `/mnt/archive` itself and misses a process with
+  `/mnt/archive/2024/q3/index.db` open. `lsof /mnt/archive` (a mount point given as the argument) does the
+  same with more detail per open file.
+
+  What to look for in the ACCESS column:
+
+  - `c`: the current directory. Very often an admin's shell that did `cd /mnt/archive/...`; ask them to `cd`
+    away.
+  - `f`/`F`: an open file, for example an indexing job or a leftover worker of `archive-api` that was not in
+    the service's cgroup.
+  - `m`: a memory-mapped file; `e`: a running executable.
+
+  Then stop those processes cleanly (`kill <pid>`, not `fuser -km`, which sends SIGKILL to everything
+  listed) and unmount again. `umount -l` (lazy) would detach the mount point while the processes keep
+  writing to the LUN, which is the opposite of what a migration needs.
+follow_up:
+  - fuser and lsof compared
+  - Lazy unmount and why it is risky before a storage change
+  - Finding a process's working directory in /proc/<pid>/cwd

@@ -1,0 +1,50 @@
+slug: logs-ssh-failed-logins
+title: Someone is hammering the bastion's SSH port
+category: logs
+difficulty: beginner
+severity: SEV-3
+environment:
+  host: bastion-01
+  os: Ubuntu 24.04
+  role: SSH jump host, reachable from the internet
+  auth log: /var/log/auth.log (rsyslog)
+  last change: firewall rule for port 22 widened on Monday
+incident: |
+  The monitoring dashboard shows CPU on `bastion-01` sitting at 40% with no interactive users logged
+  in, and the `sshd` process count keeps climbing. On Monday a firewall change opened port 22 to the
+  whole internet instead of the office range only. Two engineers also say their own logins took
+  several seconds longer than usual this morning.
+
+  Before blocking anything, the security lead wants evidence: are these failed password guesses, and
+  from which addresses? On this host rsyslog writes every authentication event to the auth log file.
+prompt: What command do you run to pull the failed SSH password attempts out of the authentication log file?
+accepted:
+  - exact: grep "failed password" /var/log/auth.log
+  - regex: '^grep(?: -[ihnc]+)* (?:-e )?(?:"(?:failed password|failed|invalid user)[^"]*"|''(?:failed password|failed|invalid user)[^'']*''|failed)(?: -[ihnc]+)* /var/log/auth\.log(?: -[ihnc]+)*(?: ?\| ?(?:tail|head|less|wc -l)(?: -n ?\d+| -\d+)?)?$'
+    display: grep -i "failed password" /var/log/auth.log | tail -n 50
+hints:
+  - On Ubuntu, sshd's successes and failures land in a dedicated log file under /var/log, not in syslog.
+  - You only want the lines where a password was rejected, so filter the file by the text sshd writes for them.
+  - Search the Debian/Ubuntu authentication log for the phrase sshd uses when a password is wrong.
+explanation: |
+  `grep "failed password" /var/log/auth.log` prints every line where sshd rejected a password, for
+  example:
+
+  ```
+  sshd[48211]: Failed password for invalid user admin from 203.0.113.57 port 51124 ssh2
+  ```
+
+  What to look for:
+
+  - **Many different user names** (`admin`, `oracle`, `test`) from the same address: a dictionary attack.
+  - **The source addresses**: count them with
+    `grep "failed password" /var/log/auth.log | awk '{print $(NF-3)}' | sort | uniq -c | sort -rn | head`.
+  - Any `Accepted password` line from one of those addresses: that would mean a guess succeeded.
+
+  Note that the file is `/var/log/secure` on RHEL, and `lastb` reads the separate binary `btmp` record.
+  Next, put port 22 back behind the office range, consider `fail2ban`, and make sure
+  `PasswordAuthentication no` is set so only keys are accepted.
+follow_up:
+  - auth.log on Ubuntu versus /var/log/secure on RHEL
+  - Counting attackers with awk, sort and uniq
+  - Disabling SSH password authentication

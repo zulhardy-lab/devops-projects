@@ -1,0 +1,52 @@
+slug: packages-dpkg-interrupted
+title: Every apt command fails after a crash during patching
+category: packages
+difficulty: beginner
+severity: SEV-3
+environment:
+  host: ci-runner-05
+  os: Ubuntu 24.04
+  role: self-hosted CI runner
+  last change: hypervisor host crashed during last night's patch run
+incident: |
+  Last night's patch job was running `apt-get -y upgrade` on `ci-runner-05` when the hypervisor under it
+  crashed. The VM came back up on another node and is otherwise healthy, but every apt command now stops
+  immediately with `E: dpkg was interrupted`, so this morning's CI jobs that install build dependencies are
+  all failing. A look at the package states shows packages left half-way:
+
+  ```
+  $ dpkg -l | grep -v '^ii' | tail -3
+  ||/ Name           Version          Architecture Description
+  iF  libc-bin       2.39-0ubuntu8.3  amd64        GNU C Library: Binaries
+  iU  openssh-client 1:9.6p1-3ubuntu13.5 amd64     secure shell (SSH) client
+  ```
+
+  No apt or dpkg process is running and there are no lock errors.
+prompt: What do you run to let dpkg finish the work the crash interrupted?
+accepted:
+  - exact: dpkg --configure -a
+  - regex: '^dpkg --configure (?:-a|--pending)$'
+    display: dpkg --configure --pending
+hints:
+  - The new package files are already unpacked on disk; what never ran is the step that sets each package up.
+  - dpkg has an action that runs that set-up step, and it can be told to do it for every package left pending.
+  - Ask dpkg to configure, with the option meaning "all pending packages".
+explanation: |
+  `apt` is only a front end; the actual installing is done by `dpkg`, in two phases: **unpack** the files,
+  then **configure** (run the maintainer scripts, update triggers). The crash stopped it in the middle,
+  so `libc-bin` is `iF` (half-configured) and `openssh-client` is `iU` (unpacked, not configured). dpkg
+  refuses new work until that is resolved, which is why apt stops with `E: dpkg was interrupted`.
+
+  `dpkg --configure -a` (the same as `--pending`) configures every package left in that state. Watch its
+  output for errors from a maintainer script. When it finishes cleanly:
+
+  - `dpkg --audit` should print nothing, and `dpkg -l | grep -v '^ii'` should show only the header.
+  - Re-run the upgrade (`apt-get -y upgrade`) to finish whatever had not been unpacked yet; if apt then
+    reports unmet dependencies, `apt --fix-broken install` is the next step.
+
+  Do **not** delete the files in `/var/lib/dpkg/` (the locks or the status file) to "unstick" it; the
+  problem is unfinished work, not a stale lock.
+follow_up:
+  - dpkg package states (iU, iF, iH)
+  - apt --fix-broken install and when you need it
+  - Making patch runs safe to interrupt

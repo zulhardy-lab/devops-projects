@@ -1,0 +1,59 @@
+slug: memory-oom-killed-backend
+title: A database process was killed with signal 9 overnight
+category: memory
+difficulty: beginner
+severity: SEV-2
+environment:
+  host: pg-report-01
+  os: Ubuntu 24.04
+  role: PostgreSQL 16 reporting database
+  ram: 8 GB, no swap
+  uptime: 41 days
+incident: |
+  The overnight finance report failed at 02:47. The PostgreSQL log on `pg-report-01` says:
+
+  ```
+  LOG:  server process (PID 48122) was terminated by signal 9: Killed
+  LOG:  terminating any other active server processes
+  ```
+
+  Signal 9 cannot be caught, and nobody on the team was logged in at that time. No cron job or script sends
+  `kill -9` to PostgreSQL. The host has not rebooted. A new, much larger report query was added last week.
+  You suspect the kernel itself killed the process because the machine ran out of memory.
+prompt: What one command searches the kernel's messages for out-of-memory killer activity?
+accepted:
+  - regex: '^journalctl(?: (?:-k|--dmesg|-b|--boot|--no-pager|-r|-e|-x|-[kbrex]{2,4}))* (?:-g ?|--grep[= ])(?:oom[-_a-z]*|"oom[-_a-z]*"|''oom[-_a-z]*''|"(?:out of memory|killed process)"|''(?:out of memory|killed process)'')(?: (?:-k|--dmesg|-b|--boot|--no-pager|-r|-e|-x|--case-sensitive=(?:no|false)))*$'
+    display: journalctl -k --grep oom
+  - regex: '^(?:journalctl(?: (?:-k|--dmesg|-b|--no-pager|-[kbx]{2,3}))*|dmesg(?: -[th]+| --ctime)?|cat /var/log/(?:syslog|kern\.log)) ?\| ?grep(?: -[iew]+)* (?:oom[-_a-z]*|"oom[-_a-z]*"|''oom[-_a-z]*''|"(?:out of memory|killed process)"|''(?:out of memory|killed process)'')$'
+    display: dmesg -T | grep -i oom
+  - regex: '^grep(?: -[iewh]+)* (?:oom[-_a-z]*|"oom[-_a-z]*"|''oom[-_a-z]*''|"(?:out of memory|killed process)"|''(?:out of memory|killed process)'') /var/log/(?:syslog|kern\.log)$'
+    display: grep -i 'killed process' /var/log/kern.log
+hints:
+  - When the kernel kills a process to free memory, it always writes a detailed report to the kernel log.
+  - The kernel feature responsible is called the out-of-memory killer, and its messages contain a short three-letter keyword.
+  - Read the kernel messages with journalctl and use its built-in pattern filter for that keyword.
+explanation: |
+  `journalctl -k --grep oom` shows only kernel messages that mention the OOM killer. When it fires you
+  see a block like:
+
+  ```
+  postgres invoked oom-killer: gfp_mask=0x140cca(GFP_HIGHUSER_MOVABLE|__GFP_COMP), order=0, oom_score_adj=0
+  ...
+  Out of memory: Killed process 48122 (postgres) total-vm:6921144kB, anon-rss:6377452kB, ...
+  ```
+
+  What to look for:
+
+  - **Killed process <pid> (<name>)**: confirms the victim; the PID should match the one in the PostgreSQL log.
+  - **anon-rss**: how much memory the victim held. A single backend with 6 GB on an 8 GB host points at the
+    new report query (large sorts or hash joins with a high `work_mem`).
+  - The **invoked oom-killer** line names the process that asked for memory at that moment, which is not
+    always the one that got killed.
+
+  `dmesg -T | grep -i oom` and `grep -i 'killed process' /var/log/kern.log` work too. Next, lower `work_mem`
+  for the reporting role, add swap or RAM, and consider `vm.overcommit_memory=2` for dedicated PostgreSQL
+  hosts, as the PostgreSQL documentation recommends.
+follow_up:
+  - How the OOM killer picks its victim (oom_score)
+  - Protecting a process with oom_score_adj
+  - PostgreSQL work_mem and memory overcommit

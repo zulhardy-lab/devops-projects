@@ -1,0 +1,49 @@
+slug: memory-swap-hogs
+title: Swap stays full long after the batch finished
+category: memory
+difficulty: intermediate
+severity: SEV-4
+environment:
+  host: erp-app-01
+  os: Ubuntu 24.04
+  role: ERP application server, nightly import batch
+  ram: 32 GB, 8 GB swap
+  tools: smem installed
+incident: |
+  The nightly import on `erp-app-01` peaks at about 38 GB around 02:00 and finishes by 03:30. It is now
+  10:00 and `free -h` shows 18 GB **available**, yet swap still shows 7.6 GB used. `vmstat 1` shows `si`
+  and `so` at zero most of the time, with short bursts of `si` when users open certain screens.
+
+  Users say the first click on the reports module after a quiet period takes ten seconds; after that it
+  is fast. Before deciding what to do about swap, you want to know which processes own the pages that
+  are still swapped out.
+prompt: What command lists processes ranked by how much of their memory is in swap?
+accepted:
+  - regex: '^(?=.*(?:-r?s ?swap|--sort[= ]swap))smem(?: (?:-s ?swap|-rs ?swap|--sort[= ]swap|-r|--reverse|-k|-t|-p|-u))+(?: ?\| ?(?:head|tail)(?: -n ?\d+| -\d+)?)?$'
+    display: smem -s swap -r
+  - regex: '^grep(?: -[ih]+)* ["'']?vmswap:?["'']? /proc/\*/status(?: ?\| ?sort(?: (?:-[a-z0-9]+|-k ?\d+(?:,\d+)?))*(?: ?\| ?(?:head|tail)(?: -n ?\d+| -\d+)?)?)?$'
+    display: grep VmSwap /proc/*/status | sort -k 2 -n -r | head
+hints:
+  - free and swapon only show totals; you need a per-process figure.
+  - The kernel tracks each process's swapped-out memory, and a reporting tool installed on this host can sort processes by that value.
+  - Run that per-process memory reporting tool sorted by its swap column, largest first.
+explanation: |
+  `smem -s swap -r` lists each process with its `Swap`, `USS`, `PSS` and `RSS`, sorted by swap use,
+  largest first (add `-k` for human-readable sizes). Without smem, the same number is the `VmSwap:` line
+  in each `/proc/<pid>/status`: `grep VmSwap /proc/*/status | sort -k 2 -n -r | head`.
+
+  What to look for:
+
+  - The **reports module** process (or its worker pool) near the top with gigabytes in swap: its idle pages
+    were pushed out during the batch peak and are read back in, slowly, on the first click. That matches the
+    `si` bursts in `vmstat`.
+  - **Idle daemons** with swapped pages are harmless; swap holding memory nobody touches is fine.
+
+  Linux does not move pages back from swap just because RAM is free again; they return only when touched.
+  Options: restart the affected service after the batch, run `swapoff -a && swapon -a` in a quiet window
+  (only when available RAM comfortably exceeds used swap), lower `vm.swappiness`, or reduce the batch's
+  peak so the host stops swapping at all.
+follow_up:
+  - USS, PSS and RSS in smem
+  - Why swapped pages stay in swap
+  - vm.swappiness and what it really controls

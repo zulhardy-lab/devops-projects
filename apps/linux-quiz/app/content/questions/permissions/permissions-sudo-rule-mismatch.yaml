@@ -1,0 +1,58 @@
+slug: permissions-sudo-rule-mismatch
+title: sudo says no, the ticket says yes
+category: permissions
+difficulty: beginner
+severity: SEV-4
+environment:
+  host: web-02
+  os: Ubuntu 24.04
+  role: app server for the booking site
+  account: deploy
+  last change: sudoers drop-in /etc/sudoers.d/deploy added yesterday
+incident: |
+  Yesterday a change ticket gave the `deploy` account on `web-02` the right to restart the booking
+  service with sudo, so releases no longer need a platform engineer. Today's release fails at that step:
+
+  ```
+  deploy@web-02:~$ sudo systemctl restart booking
+  [sudo] password for deploy:
+  Sorry, user deploy is not allowed to execute '/usr/bin/systemctl restart booking' as root on web-02.
+  ```
+
+  The ticket is marked done and the platform engineer who closed it is on leave. You are logged in as
+  `deploy` and cannot read `/etc/sudoers.d/`.
+prompt: As deploy, what do you run to see exactly which commands sudo allows this account on this host?
+accepted:
+  - exact: sudo -l
+  - exact: sudo --list
+  - exact: sudo -ll
+hints:
+  - The rule exists or it doesn't, and sudo itself can tell you which rules apply to you, without reading sudoers.
+  - sudo has an option that lists the current user's privileges instead of running a command.
+  - Run sudo with its list option and no command.
+explanation: |
+  `sudo -l` asks sudo to print the rules that match the current user on this host, which works even
+  when you cannot read `/etc/sudoers` or `/etc/sudoers.d/`:
+
+  ```
+  User deploy may run the following commands on web-02:
+      (root) /usr/bin/systemctl restart booking.service
+  ```
+
+  What to look for:
+
+  - **The exact command line.** sudo matches a rule's arguments literally: the rule allows
+    `restart booking.service`, and `restart booking` is a different string, so it is refused. Either run
+    the command exactly as listed or have the rule fixed.
+  - The path: a rule for `/bin/systemctl` does not match `/usr/bin/systemctl` unless both resolve the same
+    way in sudoers.
+  - `NOPASSWD:` (or its absence), and the `(user)` you may run as.
+  - No entries at all: the drop-in is not being read, for example because its file name contains a `.`
+    or `~`, which `#includedir` skips.
+
+  Fix the rule with `visudo -f /etc/sudoers.d/deploy` (it refuses to save a syntax error that would lock
+  everyone out of sudo). `sudo -ll` prints the same rules in a longer format.
+follow_up:
+  - How sudo matches command arguments
+  - Editing sudoers safely with visudo
+  - Why includedir skips files with a dot in the name

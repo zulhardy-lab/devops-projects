@@ -1,0 +1,63 @@
+slug: cpu-cgroup-throttled
+title: p99 latency jumped, yet the host is mostly idle
+category: cpu
+difficulty: advanced
+severity: SEV-2
+environment:
+  host: pay-api-03
+  os: RHEL 9
+  cpus: 16
+  role: ledger-api.service (Java 21, 200 request threads)
+  cgroups: v2 (unified hierarchy at /sys/fs/cgroup)
+  last change: platform team rolled out a resource-controls drop-in to all app services on Tuesday
+incident: |
+  Since Tuesday, p99 latency of `ledger-api` on `pay-api-03` has gone from 40 ms to about 260 ms. The
+  median is unchanged and there are no errors. The host looks healthy:
+
+  - overall CPU 20% busy, no iowait, no steal, load average 3.8 on 16 cores
+  - GC pauses in the JVM log are short and unchanged
+  - `top` shows the `java` process at 150–200% CPU, and in a whole hour at peak traffic it never went above
+    200%, although on Monday's graphs it regularly reached 600%
+
+  Slow requests come in bursts that line up with multiples of 100 ms. On Tuesday the platform team
+  installed a drop-in called `50-resource-controls.conf` for every application service; you have not
+  read it yet.
+prompt: >-
+  What do you run to confirm or rule out that the kernel is holding this service back, with counters that
+  show how often it happened?
+accepted:
+  - regex: '^(?:watch(?: -n ?[\d.]+)? )?(?:cat|less|more|head|tail|grep(?: -[a-z]+)* ["'']?[a-z_|\\]+["'']?) /sys/fs/cgroup/system\.slice/ledger-api\.service/cpu\.stat$'
+    display: cat /sys/fs/cgroup/system.slice/ledger-api.service/cpu.stat
+hints:
+  - A process that never goes above an exact multiple of one core while the rest of the host is idle is hitting a limit, not running out of CPU.
+  - With cgroups v2, each service has its own directory under /sys/fs/cgroup, and the CPU controller keeps statistics there, including how many scheduling periods the group was stalled in.
+  - Read the CPU statistics file in the service's directory under system.slice.
+explanation: |
+  A CPU quota (`CPUQuota=200%` in a systemd unit, `cpu.max` of `200000 100000` in the cgroup) lets the
+  service use 200 ms of CPU time per 100 ms period. A Java service with hundreds of threads can burn that
+  in the first 25 ms of a period on eight cores at once. The kernel then **throttles** the whole cgroup
+  until the next period starts, and every request in flight waits up to 75 ms. That is exactly the shape
+  you see: median fine, tail latency in 100 ms steps, host idle, process pinned at 200%.
+
+  `cpu.stat` in the service's cgroup proves it:
+
+  ```
+  usage_usec 8812234112
+  nr_periods 1290455
+  nr_throttled 402113
+  throttled_usec 61833109223
+  ```
+
+  - `nr_throttled / nr_periods`: here 31% of all periods ended with the service throttled.
+  - `throttled_usec`: the total time it was held back. Read the file twice a minute apart; if both
+    numbers grow, it is happening now.
+  - `cpu.max` shows the limit itself, but not whether it bites; `systemd-cgtop` shows usage, not throttling.
+
+  Next, read the drop-in with `systemctl cat ledger-api`, and agree a fix with the platform team: raise or
+  remove `CPUQuota=` (test with `systemctl set-property --runtime ledger-api CPUQuota=800%`), or use
+  `CPUWeight=` to share CPU fairly without a hard ceiling. The same counters exist for Kubernetes pods,
+  where a CPU `limit` becomes this quota.
+follow_up:
+  - CFS bandwidth control and cpu.max
+  - CPUQuota= versus CPUWeight= in systemd
+  - Why Kubernetes CPU limits cause tail latency

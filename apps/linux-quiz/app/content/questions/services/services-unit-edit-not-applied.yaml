@@ -1,0 +1,45 @@
+slug: services-unit-edit-not-applied
+title: The service ignores its new database host
+category: services
+difficulty: intermediate
+severity: SEV-2
+environment:
+  host: pay-api-01
+  os: RHEL 9
+  role: payments API (Java, runs as a systemd service)
+  last change: database failover to db-b.internal at 14:00
+incident: |
+  The primary database failed over to `db-b.internal`, and the payments API must point at it. Its
+  connection settings come from the unit file, so a developer edited
+  `/etc/systemd/system/payments-api.service` and changed:
+
+  ```
+  Environment=DB_HOST=db-a.internal
+  ```
+
+  to `DB_HOST=db-b.internal`, saved it, and ran `sudo systemctl restart payments-api`. The restart
+  succeeded, but the application log still says `connecting to db-a.internal:5432` and payments keep
+  failing. Running `grep DB_HOST /etc/systemd/system/payments-api.service` shows the new value on disk.
+prompt: Before you restart payments-api again, what must you run so that systemd uses the edited unit file?
+accepted:
+  - exact: systemctl daemon-reload
+hints:
+  - The file on disk is correct; the question is which version of it systemd is actually using.
+  - systemd parses unit files into memory and does not watch them for changes.
+  - There is a systemctl verb that makes the systemd manager re-read all its unit files.
+explanation: |
+  systemd loads unit files into memory when it starts or when told to reload them; editing the file does not
+  change the loaded definition. `systemctl restart payments-api` therefore restarted the service with the
+  **old** `Environment=` line. `systemctl daemon-reload` re-reads every unit file and drop-in, without
+  restarting any running service.
+
+  What to look for: `systemctl status payments-api` would have warned
+  `The unit file, source configuration file or drop-ins of payments-api.service changed on disk`. After the
+  reload that warning is gone, and `systemctl show -p Environment payments-api` shows `DB_HOST=db-b.internal`.
+
+  Then `systemctl restart payments-api` so the process starts with the new environment, and check its log for
+  the new host. For local changes, `systemctl edit payments-api` creates a drop-in and reloads for you.
+follow_up:
+  - daemon-reload versus daemon-reexec
+  - Drop-in overrides with systemctl edit
+  - EnvironmentFile= instead of inline Environment=

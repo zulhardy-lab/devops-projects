@@ -1,0 +1,70 @@
+# Plausible answers that must NOT be accepted, per question slug (3 to 6 each).
+memory-slow-website:
+  - df -h
+  - iostat
+  - free -x
+  - uptime
+  - cat /proc/cpuinfo
+memory-top-consumers-snapshot:
+  - ps aux
+  - ps aux --sort=%mem
+  - ps aux --sort=-%cpu | head
+  - top
+  - free -h
+  - top -b -n 1
+memory-oom-killed-backend:
+  - journalctl -k
+  - dmesg -T
+  - journalctl -u postgresql
+  - grep oom /var/log/postgresql/postgresql-16-main.log
+  - free -h
+  - last -x
+memory-swapfile-not-active:
+  - swapon -a
+  - free -h
+  - cat /etc/fstab
+  - ls -lh /swapfile
+  - lsblk
+  - mkswap /swapfile
+memory-leak-rss-trend:
+  - pidstat -u -p 31877 60
+  - pidstat -r 60
+  - pidstat -r -p 31877
+  - ps -o rss -p 31877
+  - top -p 31877
+  - pmap -x 31877
+memory-swap-hogs:
+  - swapon --show
+  - free -h
+  - ps aux --sort=-rss
+  - smem -s rss -r
+  - vmstat 1
+  - smem -r
+memory-slab-unreclaimable:
+  - cat /proc/meminfo
+  - free -h
+  - ps aux --sort=-rss
+  - echo 2 > /proc/sys/vm/drop_caches
+  - lsmod
+  - smem -s rss -r
+memory-service-memorymax:
+  - systemctl status report-builder
+  - free -h
+  - systemctl show -p memorycurrent report-builder
+  - cat /sys/fs/cgroup/memory.max
+  - ulimit -v
+  - systemctl show -p cpuquotapersecusec report-builder
+memory-overcommit-enomem:
+  - free -g
+  - sysctl vm.overcommit_memory
+  - cat /proc/sys/vm/overcommit_ratio
+  - ulimit -a
+  - journalctl -k --grep oom
+  - grep -i huge /proc/meminfo
+memory-hugepages-pool:
+  - sysctl vm.nr_hugepages
+  - cat /sys/kernel/mm/transparent_hugepage/enabled
+  - grep -i commit /proc/meminfo
+  - free -g
+  - ipcs -m
+  - grep -i anonhugepages /proc/meminfo

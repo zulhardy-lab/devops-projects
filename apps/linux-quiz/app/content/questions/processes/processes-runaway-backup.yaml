@@ -1,0 +1,45 @@
+slug: processes-runaway-backup
+title: Last night's backup is still running
+category: processes
+difficulty: beginner
+severity: SEV-3
+environment:
+  host: files-01
+  os: Ubuntu 24.04
+  role: file server
+  job: nightly rsync backup from cron at 01:00
+  last change: backup target moved to a new NAS
+incident: |
+  The nightly backup on `files-01` is started by cron at 01:00 and normally finishes within an hour. It is
+  now 10:00 and users complain that the shared drives are slow. The backup was recently pointed at a new
+  NAS, and the storage team suspects that one or more `rsync` processes are still copying. Before anyone
+  decides whether to stop them, you are asked to find the running rsync processes and their process IDs.
+prompt: What do you run first to list the running rsync processes and their PIDs?
+accepted:
+  - exact: pidof rsync
+  - regex: '^pgrep(?: -[afl]+)* rsync$'
+    display: pgrep -a rsync
+  - regex: '^ps (?:-?aux|axu|auxww|-ef|-eaf|-fe|-efww) ?\| ?grep (?:-i )?(?:rsync|\[r\]sync|''rsync''|''\[r\]sync''|"rsync"|"\[r\]sync")(?: ?\| ?grep -v grep)?$'
+    display: ps aux | grep rsync
+hints:
+  - You need to search the process table by program name.
+  - There is a tool that greps the process list for you and prints only matching PIDs, and it can show the full command line too.
+  - Use the process-grep command with the option that also prints each command line, followed by the program name.
+explanation: |
+  `pgrep -a rsync` prints the PID and the full command line of every process named rsync.
+  `ps aux | grep rsync` does the same with more columns: the owner, CPU and memory use, and start time.
+
+  What to look for:
+
+  - How many rsync processes there are. Several of them can mean that each night's run started while the
+    previous one was still going.
+  - The START column: a process from 01:00 today is expected, one from several days ago is not.
+  - The command line: the source and destination show which run it is and which NAS it is copying to.
+
+  Next, see what one is doing with `ls -l /proc/<pid>/cwd` or `strace -p <pid>`, and if you decide to stop
+  it, send `kill <pid>` (SIGTERM) first, not `kill -9`. Then add a lock (for example `flock`) to the cron
+  job so runs cannot overlap.
+follow_up:
+  - pgrep, pidof and ps compared
+  - Preventing overlapping cron jobs with flock
+  - SIGTERM versus SIGKILL

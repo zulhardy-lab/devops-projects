@@ -1,0 +1,55 @@
+slug: packages-verify-modified-binary
+title: File-integrity alert on the sshd binary
+category: packages
+difficulty: intermediate
+severity: SEV-1
+environment:
+  host: bastion-02
+  os: Ubuntu 24.04
+  role: SSH bastion into the production network
+  monitoring: file-integrity agent on /usr/sbin and /etc/ssh
+  last change: no package activity in /var/log/apt/history.log for 9 days
+incident: |
+  The file-integrity agent on `bastion-02` raised a critical alert at 03:14:
+
+  ```
+  FIM ALERT  bastion-02  /usr/sbin/sshd  sha256 changed  size 921000 -> 935416  mtime 2026-12-05 03:13
+  ```
+
+  There has been no package activity for nine days (`/var/log/apt/history.log` and `dpkg.log` agree) and
+  no change ticket for the bastion. The security team is on its way, but before anyone isolates the
+  bastion and cuts off every engineer's access, they want a fast, independent answer: does the packaging
+  system agree that the files of the SSH server package on disk no longer match what was installed?
+prompt: What do you run to check the SSH server package's installed files against the checksums recorded when it was installed?
+accepted:
+  - exact: dpkg --verify openssh-server
+  - regex: '^dpkg (?:--verify|-v)(?: openssh-server)?$'
+    display: dpkg -V openssh-server
+  - regex: '^debsums(?: -[acs]+)*(?: openssh-server)?(?: -[acs]+)*$'
+    display: debsums -c openssh-server
+hints:
+  - When a package is installed, a checksum of every file it ships is recorded locally under /var/lib/dpkg/info.
+  - dpkg can compare the files on disk with those recorded checksums, much like rpm does on Red Hat systems.
+  - Use dpkg's verify action on the package that ships /usr/sbin/sshd.
+explanation: |
+  `dpkg --verify openssh-server` (short form `dpkg -V`) compares every file of the package with the MD5
+  sums dpkg recorded at install time, and prints only the files that differ, in the same format as
+  `rpm -V`:
+
+  ```
+  $ sudo dpkg --verify openssh-server
+  ??5??????   /usr/sbin/sshd
+  ```
+
+  The `5` in the third column means the checksum no longer matches; a `c` before the path would mark a
+  configuration file, which is expected to change. A binary under `/usr/sbin` with a changed checksum and
+  no package update to explain it is a strong sign of tampering, so treat the bastion as compromised:
+  isolate it, preserve the disk for forensics and rebuild it rather than reinstalling the package in place.
+
+  Keep in mind the recorded sums live on the same host, so an attacker with root could change them too;
+  `debsums` (if installed) does the same check, and comparing against a freshly downloaded `.deb` is the
+  independent confirmation.
+follow_up:
+  - Reading dpkg --verify and rpm -V output flags
+  - Why local checksums are not enough after a root compromise
+  - Responding to a compromised bastion host

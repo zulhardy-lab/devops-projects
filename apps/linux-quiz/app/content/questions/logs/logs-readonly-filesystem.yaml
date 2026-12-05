@@ -1,0 +1,54 @@
+slug: logs-readonly-filesystem
+title: The database suddenly cannot write
+category: logs
+difficulty: beginner
+severity: SEV-1
+environment:
+  host: pg-ledger-02
+  os: RHEL 9
+  role: PostgreSQL 16 primary
+  data volume: /dev/sdb1 (ext4, errors=remount-ro) on /var/lib/pgsql
+  last change: SAN firmware update last night
+incident: |
+  At 06:40 the ledger application started failing every write. PostgreSQL's log is full of:
+
+  ```
+  ERROR:  could not extend file "base/16384/2619": Read-only file system
+  ```
+
+  Reads still work. Nobody remounted anything by hand, and the data volume is mounted with
+  `errors=remount-ro`, which means the **kernel** switches it to read-only when it detects a problem.
+  The storage team updated the SAN firmware last night. You need the kernel's own account of what
+  happened to the disk before anyone tries to remount it.
+prompt: What command do you run to read the kernel's message buffer, where the reason for the read-only remount is recorded?
+accepted:
+  - exact: dmesg -T
+  - exact: journalctl -k
+  - regex: '^dmesg(?: (?:-[thexwr]+|--ctime|--human|--follow|--time-format[= ]\S+|-l ?[a-z,]+|--level[= ][a-z,]+))*(?: ?\| ?(?:tail(?: -n ?\d+| -\d+)?|less|grep(?: -[iew]+)* (?:"[^"]*"|''[^'']*''|\S+)))?$'
+    display: dmesg -T | grep -i ext4
+  - regex: '^journalctl(?: (?:-[bexr]+|--dmesg|-k|--boot|-n ?\d+|--no-pager|-p ?(?:err|3)|--priority[= ](?:err|3)))* (?:-[bexr]*k[bexr]*|--dmesg)(?: (?:-[kbexr]+|--dmesg|--boot|-n ?\d+|--no-pager|-p ?(?:err|3)|--priority[= ](?:err|3)))*$'
+    display: journalctl -k -b -e
+hints:
+  - The application only sees the result; the component that decided to go read-only was the kernel.
+  - The kernel keeps a ring buffer of its own messages about drivers, disks and filesystems.
+  - Print that kernel ring buffer, ideally with human-readable timestamps, or ask the journal for kernel messages only.
+explanation: |
+  `dmesg -T` prints the kernel ring buffer with wall-clock timestamps (`journalctl -k` shows the same
+  messages from the journal). Around 06:40 you would expect a sequence like:
+
+  ```
+  sd 2:0:0:1: [sdb] tag#12 FAILED Result: hostbyte=DID_TRANSPORT_FAILFAST
+  blk_update_request: I/O error, dev sdb, sector 81920
+  EXT4-fs error (device sdb1): ... journal has aborted
+  EXT4-fs (sdb1): Remounting filesystem read-only
+  ```
+
+  - **I/O or transport errors before the ext4 error**: the storage path failed (fits the SAN firmware change).
+  - **Only an ext4 error, no I/O error**: filesystem corruption; it needs `fsck` with the volume unmounted.
+
+  Do not use `dmesg -c`, which clears the buffer. Next, stop PostgreSQL cleanly, involve the storage team
+  with the exact timestamps, and only remount or `fsck` once the path is healthy.
+follow_up:
+  - The errors= mount option for ext4
+  - dmesg versus journalctl -k
+  - Reading SCSI and multipath errors

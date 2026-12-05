@@ -1,0 +1,51 @@
+slug: packages-installed-version
+title: Is our nginx package vulnerable?
+category: packages
+difficulty: beginner
+severity: SEV-3
+environment:
+  host: edge-02
+  os: Ubuntu 24.04
+  role: public reverse proxy
+  package source: Ubuntu archive only
+  last change: unattended upgrades disabled in the summer
+incident: |
+  A security advisory says that Ubuntu's `nginx` packages older than a given patched revision are
+  vulnerable, and the security team asks whether `edge-02` is affected. Nginx on this host was installed
+  from the Ubuntu archive with apt, not built from source. Unattended upgrades were turned off months ago,
+  so nobody is sure what is installed. The service is running normally and nothing else is wrong.
+prompt: What do you run first to see which version of the nginx package is installed?
+accepted:
+  - exact: dpkg -l nginx
+  - exact: apt policy nginx
+  - exact: apt-cache policy nginx
+  - regex: '^dpkg -[ls] [''"]?nginx\*?[''"]?$'
+    display: dpkg -s nginx
+  - regex: '^dpkg -l ?\| ?grep (?:-w |-i )?[''"]?nginx[''"]?$'
+    display: dpkg -l | grep nginx
+  - regex: '^dpkg-query (?:-[wls]|--show|--status|--list) nginx$'
+    display: dpkg-query -w nginx
+  - regex: '^apt list(?: --installed)? [''"]?nginx\*?[''"]?$'
+    display: apt list --installed nginx
+  - regex: '^apt list --installed ?\| ?grep (?:-w |-i )?[''"]?nginx[''"]?$'
+    display: apt list --installed | grep nginx
+hints:
+  - The advisory talks about the distribution's package revision, not just the upstream nginx version.
+  - Ask the Debian/Ubuntu package database what it has recorded for this package.
+  - Use the low-level Debian package tool with its list option and the package name, or ask apt for the package's policy.
+explanation: |
+  `dpkg -l nginx` reads the local package database and prints the status (`ii` means installed) and the
+  full package version, for example `1.24.0-2ubuntu7.1`, which is what the advisory compares against.
+  `apt policy nginx` shows the same installed version plus the **candidate** version available from the
+  configured repositories, so you can see at once whether a fix is waiting.
+
+  Note that `nginx -v` is not enough: it prints the upstream version (`1.24.0`) without the Ubuntu revision,
+  and security fixes are often shipped as a new revision of the same upstream version.
+
+  Next, if the installed version is older than the patched one, run `apt update` and then
+  `apt install --only-upgrade nginx`, reload the service, and consider turning unattended security upgrades
+  back on.
+follow_up:
+  - Upstream versions versus distribution revisions
+  - Reading dpkg -l status letters
+  - Unattended security upgrades

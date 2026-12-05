@@ -1,0 +1,56 @@
+slug: packages-which-package-owns-file
+title: The migrated cron job can't find xmllint
+category: packages
+difficulty: beginner
+severity: SEV-4
+environment:
+  host: batch-07 (old) and batch-11 (new)
+  os: RHEL 9
+  role: nightly feed import jobs
+  package source: RHEL BaseOS and AppStream repositories
+  last change: cron jobs copied from batch-07 to the freshly built batch-11
+incident: |
+  The nightly supplier-feed import is being moved from `batch-07` to the new `batch-11`. The first run on
+  the new host failed straight away:
+
+  ```
+  /opt/feeds/bin/validate-feed.sh: line 14: /usr/bin/xmllint: No such file or directory
+  ```
+
+  On the old host the same script has worked for years, and `/usr/bin/xmllint` is there. Nobody remembers
+  how it got onto `batch-07`. The build team wants the **package name** so they can add it to the
+  kickstart for every future batch host, rather than copying the binary across.
+prompt: On batch-07, what do you run to find out which installed package the file /usr/bin/xmllint belongs to?
+accepted:
+  - exact: rpm -qf /usr/bin/xmllint
+  - regex: '^rpm -q(?:i?f|fi?) (?:/usr/bin/xmllint|\$\((?:which|command -v) xmllint\))$'
+    display: rpm -qf $(which xmllint)
+  - regex: '^rpm -q --whatprovides /usr/bin/xmllint$'
+    display: rpm -q --whatprovides /usr/bin/xmllint
+  - regex: '^(?:dnf|yum) (?:-q )?(?:provides|whatprovides) [''"]?(?:/usr/bin/xmllint|\*/xmllint|\*bin/xmllint|xmllint)[''"]?$'
+    display: dnf provides /usr/bin/xmllint
+hints:
+  - Every file a package installs is recorded in the local RPM database, along with the package it came from.
+  - The rpm query mode can work backwards, from a file path to the package that owns it.
+  - Run an rpm query with the "file" option on the full path of the binary.
+explanation: |
+  `rpm -qf /usr/bin/xmllint` asks the local RPM database which installed package owns that path:
+
+  ```
+  $ rpm -qf /usr/bin/xmllint
+  libxml2-2.9.13-6.el9_5.x86_64
+  ```
+
+  So the build team needs `libxml2` in the kickstart (`dnf install libxml2` on `batch-11` for now). The
+  binary name and the package name often differ, which is why `dnf install xmllint` or `rpm -q xmllint`
+  are not the way to find it.
+
+  `dnf provides /usr/bin/xmllint` gives the same answer from the repository metadata, and also works on a
+  host where the file is **not** installed, which is handy when you are on `batch-11` instead.
+
+  If `rpm -qf` says `file ... is not owned by any package`, the binary was copied or built by hand, and
+  that is worth knowing before you automate anything.
+follow_up:
+  - rpm -qf versus dnf provides
+  - Listing a package's files with rpm -ql
+  - Building hosts from kickstart instead of by hand

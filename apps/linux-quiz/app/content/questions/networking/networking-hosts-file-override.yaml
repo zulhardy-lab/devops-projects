@@ -1,0 +1,59 @@
+slug: networking-hosts-file-override
+title: One web server still talks to the payment provider's old address
+category: networking
+difficulty: intermediate
+severity: SEV-2
+environment:
+  host: web-shop-04
+  os: RHEL 9
+  role: shop front end, one of four behind the load balancer
+  resolver: NetworkManager, no systemd-resolved
+  last change: payment provider moved api.pay.example to a new address overnight
+incident: |
+  The payment provider moved `api.pay.example` to a new address overnight and updated DNS. About a
+  quarter of payments now fail, all of them from `web-shop-04`. On that host:
+
+  ```
+  $ curl -sv https://api.pay.example/health
+  *   Trying 198.51.100.20:443...
+  * connect to 198.51.100.20 port 443 failed: Connection timed out
+
+  $ dig +short api.pay.example
+  203.0.113.80
+  ```
+
+  DNS returns the new address, yet curl and the shop keep connecting to the old one. Restarting PHP-FPM did
+  not help, and there is no caching DNS daemon on the host.
+prompt: What do you run to resolve api.pay.example the same way the shop and curl do, through the system's name service switch rather than DNS alone?
+accepted:
+  - exact: getent hosts api.pay.example
+  - regex: '^getent (?:hosts|ahosts|ahostsv4|ahostsv6) api\.pay\.example\.?$'
+    display: getent ahosts api.pay.example
+hints:
+  - dig talks to DNS servers directly. Applications use the C library resolver, which may consult other sources first.
+  - The order of those sources is set in /etc/nsswitch.conf, and there is a tool that looks a name up through exactly that path.
+  - Use the tool that queries name service databases, asking the hosts database for the API's name.
+explanation: |
+  `getent hosts api.pay.example` resolves the name through glibc and `/etc/nsswitch.conf`, the same path
+  as curl, PHP and almost every other program. `dig`, `host` and `nslookup` bypass all of that and query DNS
+  servers directly, which is why they disagree here.
+
+  ```
+  $ getent hosts api.pay.example
+  198.51.100.20   api.pay.example
+  ```
+
+  What to look for:
+
+  - **The old address**: something earlier in the `hosts:` line of `/etc/nsswitch.conf` (normally
+    `files dns`) answers before DNS. That is almost always an `/etc/hosts` entry someone added once to
+    pin the provider's address; `grep api.pay /etc/hosts` will find it.
+  - **The new address**: the system resolver is fine, so the stale address comes from the application
+    itself, for example a hard-coded IP or a connection pool kept open.
+
+  Remove or update the `/etc/hosts` line (and find out which configuration management or image put it
+  there, or it will come back), then test with `curl -sv https://api.pay.example/health`.
+follow_up:
+  - /etc/nsswitch.conf and the order of name sources
+  - Why dig and the application can disagree
+  - Pinning addresses in /etc/hosts and why it ages badly

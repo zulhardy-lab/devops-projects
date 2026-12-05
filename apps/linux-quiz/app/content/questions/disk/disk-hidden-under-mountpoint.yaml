@@ -1,0 +1,72 @@
+slug: disk-hidden-under-mountpoint
+title: df says 47 GB used, du can only find 9 GB
+category: disk
+difficulty: advanced
+severity: SEV-2
+environment:
+  host: etl-02
+  os: RHEL 9
+  role: nightly ETL; writes exports to /srv/exports for a partner to fetch
+  filesystems: / is a 50 GB XFS volume; /srv/exports is a separate 500 GB XFS volume (/dev/sdc1)
+  last change: storage maintenance last Tuesday; sdc was detached for six hours and reattached
+incident: |
+  The root filesystem of `etl-02` is nearly full and nobody can say why:
+
+  ```
+  # df -h /
+  Filesystem             Size  Used Avail Use% Mounted on
+  /dev/mapper/rhel-root   50G   47G  3.1G  94% /
+  # du -xsh /
+  9.1G    /
+  # lsof +L1
+  #
+  ```
+
+  du, staying on the root filesystem, counts 9 GB. There are no deleted-but-open files. `df -i` is
+  normal and the filesystem reports no errors. The graphs show root usage jumped by 38 GB in one night,
+  the night of last Tuesday's storage maintenance, and has not changed since. During that maintenance
+  `sdc` was detached for six hours, and the export job ran on schedule in the middle of it. The volume was
+  reattached and `/srv/exports` remounted the next morning.
+
+  The partner fetches files from `/srv/exports` all day, so you must not unmount it.
+prompt: >-
+  Without unmounting /srv/exports, what one command gives you a second view of the root filesystem in
+  which you can see what is underneath that mount point?
+accepted:
+  - exact: mount --bind / /mnt
+  - regex: '^mount(?: -r| --read-only| -o ro)? (?:--bind|-o (?:ro,)?bind(?:,ro)?)(?: -r| --read-only| -o ro)? / /(?:mnt|tmp|media)(?:/[\w.-]+)*/?$'
+    display: mount --bind -o ro / /mnt/rootfs
+hints:
+  - du counts files by walking directory names. If a directory's contents cannot be reached by name, du never sees them, but df still counts their blocks.
+  - Think about what happened to /srv/exports on the root filesystem while sdc was detached, and what happened when it was mounted again.
+  - Mount the root filesystem a second time somewhere else, without the filesystems mounted on top of it.
+explanation: |
+  While `sdc` was detached, `/srv/exports` was just an empty directory on the root filesystem, so the
+  export job wrote 38 GB **into the root filesystem**. When the volume was mounted again, it was mounted on
+  top of that directory and hid those files. They still use blocks (df counts them), but no path leads to
+  them (du cannot see them, and they are not deleted, so `lsof +L1` shows nothing).
+
+  A bind mount of `/` shows the root filesystem alone: unlike `--rbind`, it does not carry the mounts below
+  it, so the original `/srv/exports` directory is visible:
+
+  ```
+  # mkdir -p /mnt/rootfs
+  # mount --bind -o ro / /mnt/rootfs
+  # du -sh /mnt/rootfs/srv/exports
+  38G     /mnt/rootfs/srv/exports
+  ```
+
+  What to look for:
+
+  - The hidden files' names and dates: they should match the night of the maintenance. Check with the
+    partner whether that night's export was ever delivered before deleting it.
+  - Other mount points (`findmnt -R /` lists them) can hide data the same way; check them under the bind
+    mount too.
+
+  Remount read-write or bind without `ro` only when you are ready to remove the files, then
+  `umount /mnt/rootfs`. To stop it happening again, make the job check that its target is really mounted
+  (`mountpoint -q /srv/exports`, or `RequiresMountsFor=/srv/exports` in its systemd unit).
+follow_up:
+  - Bind mounts versus recursive bind mounts
+  - Why du and df disagree
+  - RequiresMountsFor= and mountpoint -q in jobs

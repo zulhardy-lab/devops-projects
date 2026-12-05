@@ -1,0 +1,55 @@
+slug: docker-system-df-build-host
+title: The CI build host ran out of disk in /var/lib/docker
+category: docker
+difficulty: beginner
+severity: SEV-2
+environment:
+  host: ci-runner-02
+  os: RHEL 9
+  engine: Docker CE 26 (docker-ce packages)
+  role: self-hosted CI runner; builds and tests images all day
+  last change: runner moved from a 100 GB to a 250 GB disk three months ago, never cleaned since
+incident: |
+  Every CI job on `ci-runner-02` started failing an hour ago with
+  `failed to register layer: write /var/lib/docker/...: no space left on device`.
+
+  ```
+  # df -h /var/lib/docker
+  Filesystem             Size  Used Avail Use% Mounted on
+  /dev/mapper/rhel-root  250G  247G  3.2G  99% /
+  # du -sh /var/lib/docker
+  231G    /var/lib/docker
+  ```
+
+  So Docker's own data directory is the culprit. The runner builds many images a day, starts throw-away
+  containers for tests, and some pipelines create named volumes for caches. Before you delete anything,
+  the team lead wants to know whether the space is in images, containers, volumes or the build cache, and
+  how much of it Docker considers reclaimable.
+prompt: Which docker command summarises the disk space used by images, containers, local volumes and the build cache?
+accepted:
+  - exact: docker system df
+  - regex: '^docker system df(?: (?:-v|--verbose))?$'
+    display: docker system df -v
+hints:
+  - du only sees directories under /var/lib/docker; Docker itself knows which of them are images, containers, volumes and cache.
+  - The answer lives under the docker subcommand that also holds info, events and prune.
+  - It is named after the classic Unix command that reports filesystem usage.
+explanation: |
+  `docker system df` prints one line each for images, containers, local volumes and the build cache, with
+  their count, how many are active, their total size and how much is **reclaimable**, that is, not used by
+  any container. `-v` breaks it down per image, container and volume.
+
+  What to look for:
+
+  - **Build Cache** with a large reclaimable size: typical on a build host; `docker builder prune` frees it.
+  - **Images** with most of the size reclaimable: old tags and dangling layers from earlier builds;
+    `docker image prune -a` (with a `--filter until=...` if you want to keep recent ones).
+  - **Containers**: stopped test containers that were never removed; `docker container prune`.
+  - **Local Volumes**: check what the named caches are before removing them with `docker volume prune`.
+
+  Free space in the order the team agrees on, then make it permanent: run the jobs with `docker run --rm`,
+  and schedule a prune (for example `docker system prune -af --filter until=72h`) on the runner.
+follow_up:
+  - docker system prune and its filters
+  - Build cache garbage collection in BuildKit
+  - Moving /var/lib/docker to its own filesystem

@@ -1,0 +1,57 @@
+slug: cpu-single-core-saturated
+title: The gateway is slow but the CPU is 7% busy
+category: cpu
+difficulty: intermediate
+severity: SEV-2
+environment:
+  host: mq-gw-01
+  os: Ubuntu 24.04
+  cpus: 16
+  role: MQTT gateway for 40,000 IoT devices
+  last change: config template rolled out yesterday
+incident: |
+  Since yesterday's config template rollout, the MQTT gateway on `mq-gw-01` acknowledges messages
+  slower and slower during the day; the inbound queue now holds 1.2 million messages. Devices are retrying.
+
+  The dashboard says the host is fine: overall CPU usage 7%, load average 1.1, plenty of free memory,
+  no disk I/O to speak of. A colleague says "it's not CPU, look at 7%". You notice that 7% is suspiciously
+  close to one core out of sixteen, and the new template may have changed how many worker threads the
+  gateway runs.
+prompt: >-
+  What command prints the utilisation of every CPU core separately, once a second, as plain text you can
+  paste into the incident channel?
+accepted:
+  - regex: '^mpstat(?: -u)? -p all(?: -u)?(?: \d+){1,2}$'
+    display: mpstat -P ALL 1
+  - regex: '^mpstat \d+(?: \d+)? -p all$'
+    display: mpstat 1 5 -P ALL
+  - regex: '^sar(?: -u)? -p all(?: -u)?(?: \d+){1,2}$'
+    display: sar -P ALL 1 5
+hints:
+  - An average over sixteen cores hides one core that is completely busy.
+  - The sysstat package has a tool that reports processor statistics, and it takes an option to select which processors.
+  - Run that tool for all processors with an interval of one second.
+explanation: |
+  `mpstat -P ALL 1` prints one line per core every second, plus the `all` average. With a single-threaded
+  bottleneck you see something like this:
+
+  ```
+  CPU    %usr   %sys  %iowait  %idle
+  all    5.9    0.8     0.0    93.2
+    0    1.0    0.5     0.0    98.5
+    ...
+    9   96.0    4.0     0.0     0.0
+    ...
+  ```
+
+  One core at 100% while the others idle means one thread is doing all the work: 1/16 is 6.25%, which is
+  why the dashboard showed 7%. The scheduler may move the thread between cores, so watch a few seconds; the
+  busy core can change, but there is always exactly one.
+
+  Next, find the hot thread with `top -H -p <pid>` or `pidstat -t -p <pid> 1`, and compare the gateway's
+  worker or event-loop thread setting in the new template with the old one. Without an interval argument,
+  `mpstat` prints averages since boot, which hide a problem that started yesterday.
+follow_up:
+  - Single-threaded bottlenecks on many-core machines
+  - Per-thread CPU with top -H and pidstat -t
+  - Why averages hide saturation

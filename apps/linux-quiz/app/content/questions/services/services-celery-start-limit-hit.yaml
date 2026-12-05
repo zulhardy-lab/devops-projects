@@ -1,0 +1,52 @@
+slug: services-celery-start-limit-hit
+title: The worker won't start even after the fix
+category: services
+difficulty: intermediate
+severity: SEV-2
+environment:
+  host: jobs-02
+  os: RHEL 9
+  role: Celery background workers (email, invoices)
+  unit: celery-worker.service (Restart=on-failure)
+  last change: Redis password rotated at 09:00
+incident: |
+  After the Redis password rotation, `celery-worker` crashed on start, `Restart=on-failure` restarted it
+  five times in a few seconds, and then systemd gave up. You have since fixed the password in
+  `/etc/celery/worker.env`, but starting it now fails immediately:
+
+  ```
+  $ sudo systemctl start celery-worker
+  Job for celery-worker.service failed.
+  $ systemctl status celery-worker
+  × celery-worker.service - Celery worker
+       Active: failed (Result: start-limit-hit) since Fri 2026-12-04 09:02:11 UTC; 40s ago
+  ...  celery-worker.service: Start request repeated too quickly.
+  ```
+
+  Invoices are queueing up, and you don't want to wait for the rate-limit window to expire on its own.
+prompt: What do you run so that systemd will accept a new start of celery-worker?
+accepted:
+  - regex: '^systemctl reset-failed celery-worker(?:\.service)?$'
+    display: systemctl reset-failed celery-worker
+  - exact: systemctl reset-failed
+hints:
+  - Look at the Result in the status output; systemd itself, not Celery, is refusing the start.
+  - systemd counts recent start attempts and the unit is still marked failed. That counter and state can be cleared.
+  - There is a systemctl verb that clears a unit's failed state and its start-rate counter.
+explanation: |
+  `Result: start-limit-hit` means the unit exceeded `StartLimitBurst=` starts within
+  `StartLimitIntervalSec=` (by default 5 starts in 10 seconds). Until that window passes, systemd refuses
+  further starts, manual ones included. `systemctl reset-failed celery-worker` clears the failed state and
+  resets the rate-limit counter, so the next start is accepted. Without a unit name it does this for every
+  failed unit.
+
+  What to do next:
+
+  - `systemctl start celery-worker`, then `systemctl status celery-worker` to confirm `active (running)`.
+  - If it hits the limit again, the fix did not work; read why with `journalctl -u celery-worker -b`.
+
+  Consider `RestartSec=` on such units, so a crash loop spreads over longer than the start-limit window.
+follow_up:
+  - StartLimitBurst= and StartLimitIntervalSec=
+  - RestartSec= and Restart= policies
+  - Why daemon-reload is not needed here

@@ -1,0 +1,70 @@
+# Plausible answers that must NOT be accepted, per question slug (3 to 6 each).
+networking-connection-refused:
+  - curl localhost:8080
+  - ping svc-05
+  - ip addr
+  - ss -tn
+  - netstat -an
+networking-dns-name-not-resolving:
+  - ping api.payments.example.com
+  - cat /etc/resolv.conf
+  - nslookup
+  - dig payments.example.com
+  - curl -v https://api.payments.example.com
+  - ip route
+networking-default-route-missing:
+  - ip addr
+  - ip link
+  - ping 8.8.8.8
+  - ip neigh
+  - cat /etc/netplan/50-cloud-init.yaml
+  - resolvectl status
+networking-port-timeout-from-client:
+  - ping db-orders-01
+  - ss -tlnp
+  - nc -zv db-orders-01 5433
+  - nc -l 5432
+  - traceroute db-orders-01
+  - nc -zv db-orders-01
+networking-hosts-file-override:
+  - dig +short api.pay.example
+  - nslookup api.pay.example
+  - host api.pay.example
+  - dig @8.8.8.8 api.pay.example
+  - getent passwd api.pay.example
+  - cat /etc/resolv.conf
+networking-firewalld-port-closed:
+  - firewall-cmd --state
+  - systemctl status firewalld
+  - iptables -L -n -v
+  - ss -tlnp
+  - firewall-cmd --reload
+  - getenforce
+networking-mtu-black-hole:
+  - ping dw-db-01
+  - ping -s 1472 dw-db-01
+  - ping -M do -s 1500 dw-db-01
+  - ping -M dont -s 1472 dw-db-01
+  - traceroute dw-db-01
+  - ip link
+networking-ephemeral-ports-exhausted:
+  - ss -tlnp
+  - ss -tan
+  - netstat -an
+  - netstat -s
+  - ulimit -n
+  - sysctl net.ipv4.ip_local_port_range
+networking-duplicate-ip-arp:
+  - ip neigh
+  - arp -an
+  - ping -c 3 10.20.0.15
+  - ip addr
+  - arping -I ens192 10.20.0.1
+  - arping -D -I ens224 10.20.0.15
+networking-asymmetric-route-capture:
+  - tcpdump -ni ens224 port 5432
+  - tcpdump -ni ens192 port 5432
+  - tcpdump -i any
+  - ss -tnp
+  - ip route
+  - tcpdump -ni any port 5433

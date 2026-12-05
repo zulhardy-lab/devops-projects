@@ -1,0 +1,17 @@
+{# Small building blocks shared by the pages. No inline styles: the CSP forbids them. #}
+
+{% macro badge(text, tone="muted") -%}
+<span class="badge-ltq badge-{{ tone }}">{{ text }}</span>
+{%- endmacro %}
+
+{% macro metric_card(label, value, unit=None, tone=None) -%}
+<div class="card-ltq">
+  <div class="metric-label">{{ label }}</div>
+  <div class="metric-value{% if tone %} text-{{ tone }}{% endif %}">{{ value }}{% if unit %} <span class="metric-unit">{{ unit }}</span>{% endif %}</div>
+</div>
+{%- endmacro %}
+
+{% macro progress_bar(pct, tone="green", label=None) -%}
+{%- set width = [[pct | round | int, 0] | max, 100] | min -%}
+<div class="bar{% if tone != 'green' %} bar-{{ tone }}{% endif %}" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ width }}"{% if label %} aria-label="{{ label }}"{% endif %}><span class="pct-{{ width }}"></span></div>
+{%- endmacro %}

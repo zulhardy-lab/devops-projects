@@ -1,0 +1,70 @@
+# Plausible answers that must NOT be accepted, per question slug (3 to 6 each).
+disk-no-space-left:
+  - du -sh /*
+  - free -h
+  - lsblk
+  - ncdu /
+  - fdisk -l
+disk-du-var-culprit:
+  - du -sh /var
+  - du -h /var
+  - df -h /var
+  - ls -lh /var
+  - du -sh /*
+  - find /var -size +1g
+disk-inodes-exhausted:
+  - df -h
+  - df -h /var
+  - du -sh /var/lib/php/session
+  - ls /var/lib/php/session | wc -l
+  - free -h
+  - df -t /var
+disk-find-large-files:
+  - find / -size +1g
+  - find / -xdev -size +1m
+  - find /home -xdev -size +1g
+  - du -sh /*
+  - ls -lhs /
+  - find / -xdev -type f -size -1g
+disk-deleted-file-held-open:
+  - lsof /var/log/nginx
+  - lsof +d /var/log
+  - du -sh /var/log
+  - df -h /var
+  - lsof | grep nginx
+  - fuser -m /var
+disk-high-await:
+  - iostat
+  - iostat 1
+  - iostat -x
+  - iotop
+  - vmstat 1
+  - top
+disk-io-hog-process:
+  - iotop
+  - iostat -xz 1
+  - pidstat 1
+  - pidstat -u 1
+  - top
+  - lsof /srv/shares
+disk-fstab-test-before-reboot:
+  - cat /etc/fstab
+  - blkid
+  - lsblk -f
+  - findmnt
+  - systemctl daemon-reload
+  - mount
+disk-hidden-under-mountpoint:
+  - mount --rbind / /mnt
+  - umount /srv/exports
+  - du -xsh /
+  - lsof +l1
+  - du -sh /srv/exports
+  - mount -o remount,ro /
+disk-cloud-volume-not-grown:
+  - growpart /dev/nvme1n1p1 1
+  - growpart /dev/nvme1n1p1
+  - xfs_growfs /var/lib/elasticsearch
+  - resize2fs /dev/nvme1n1p1
+  - xfs_growfs /dev/nvme1n1p1
+  - lsblk

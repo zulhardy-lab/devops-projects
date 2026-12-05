@@ -1,0 +1,63 @@
+slug: kubernetes-rbac-wrong-namespace
+title: The RBAC "fix" for the invoice export job
+category: kubernetes
+difficulty: advanced
+severity: SEV-2
+environment:
+  cluster: k8s-prod-2
+  job namespace: billing
+  workload: cronjob invoice-export (serviceAccountName invoice-exporter)
+  kubectl context default namespace: default
+  deadline: next scheduled run in 50 minutes, month-end close
+incident: |
+  The month-end CronJob `invoice-export` in namespace `billing` failed. Its pod log ends with:
+
+  ```
+  Error: configmaps "invoice-template" is forbidden: User "system:serviceaccount:billing:invoice-exporter"
+  cannot get resource "configmaps" in API group "" in the namespace "shared-config"
+  ```
+
+  A teammate applied a fix and says it is done:
+
+  ```
+  $ kubectl create role read-config --verb=get,list --resource=configmaps -n billing
+  $ kubectl create rolebinding invoice-exporter-read-config --role=read-config \
+      --serviceaccount=billing:invoice-exporter -n billing
+  ```
+
+  If the next run fails too, finance misses the close. You have admin rights and are allowed to
+  impersonate service accounts.
+prompt: Without waiting for the next run, what single command tells you whether the job's service account can now do what failed?
+accepted:
+  - exact: kubectl auth can-i get configmaps -n shared-config --as=system:serviceaccount:billing:invoice-exporter
+  - regex: '^(?=.* (?:-n ?|--namespace[= ])shared-config(?: |$))(?=.* --as[= ]system:serviceaccount:billing:invoice-exporter(?: |$))kubectl(?: (?:(?:-n ?|--namespace[= ])shared-config|--as[= ]system:serviceaccount:billing:invoice-exporter))* auth can-i(?: (?:(?:-n ?|--namespace[= ])shared-config|--as[= ]system:serviceaccount:billing:invoice-exporter))* get(?: (?:(?:-n ?|--namespace[= ])shared-config|--as[= ]system:serviceaccount:billing:invoice-exporter))* (?:configmaps?|cm)(?:/invoice-template| invoice-template)?(?: (?:(?:-n ?|--namespace[= ])shared-config|--as[= ]system:serviceaccount:billing:invoice-exporter))*$'
+    display: kubectl auth can-i get configmap/invoice-template --as system:serviceaccount:billing:invoice-exporter -n shared-config
+  - regex: '^(?=.* (?:-n ?|--namespace[= ])shared-config(?: |$))(?=.* --as[= ]system:serviceaccount:billing:invoice-exporter(?: |$))(?=.* --list(?: |$))kubectl auth can-i(?: (?:(?:-n ?|--namespace[= ])shared-config|--as[= ]system:serviceaccount:billing:invoice-exporter|--list))+$'
+    display: kubectl auth can-i --list -n shared-config --as=system:serviceaccount:billing:invoice-exporter
+hints:
+  - Read the error again and note two things - who is asking, and in which namespace the ConfigMap lives. Then compare them with where the Role and RoleBinding were created.
+  - A Role and its RoleBinding grant access only in their own namespace. kubectl can ask the API server's authorizer a yes/no question about one action.
+  - Use kubectl auth can-i for the failed verb and resource, in the ConfigMap's namespace, while impersonating the service account by its full system:serviceaccount user name.
+explanation: |
+  `kubectl auth can-i get configmaps -n shared-config --as=system:serviceaccount:billing:invoice-exporter`
+  asks the API server's authorizer whether that exact user may do that exact action, and answers `yes` or
+  `no`, without running the job or touching any data.
+
+  What to look for: it answers **no**. A Role and RoleBinding only grant access in their own namespace.
+  The teammate created both in `billing`, where the job runs, but the ConfigMap is in `shared-config`. The
+  same command with `-n billing` would say `yes`, which is why the fix looked right.
+
+  The fix: create the Role and RoleBinding in `shared-config`, with the subject still the service account
+  from `billing`, ideally limited to the one ConfigMap:
+
+  ```
+  kubectl create role read-invoice-template -n shared-config --verb=get --resource=configmaps --resource-name=invoice-template
+  kubectl create rolebinding invoice-exporter-read-template -n shared-config --role=read-invoice-template --serviceaccount=billing:invoice-exporter
+  ```
+
+  Run the `can-i` check again (it should say `yes`), then remove the unneeded Role in `billing`. To test the
+  whole job, `kubectl create job --from=cronjob/invoice-export -n billing` starts one run now.
+follow_up:
+  - Roles and ClusterRoles, RoleBindings and ClusterRoleBindings
+  - Impersonation with --as and --as-group
+  - Least privilege with resourceNames

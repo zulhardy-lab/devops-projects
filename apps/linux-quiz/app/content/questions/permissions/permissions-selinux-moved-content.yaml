@@ -1,0 +1,77 @@
+slug: permissions-selinux-moved-content
+title: 403 on every page after a release, modes look fine
+category: permissions
+difficulty: advanced
+severity: SEV-1
+environment:
+  host: web-07
+  os: RHEL 9
+  role: Apache httpd serving the public marketing site
+  security: SELinux enforcing (default targeted policy)
+  last change: release 42 deployed by hand at 14:05
+incident: |
+  Since 14:05 every page on `web-07` returns `403 Forbidden`. Release 42 was deployed by hand because the
+  pipeline was down: the engineer unpacked it in their home directory and ran
+  `mv /home/deploy/release-42/* /var/www/html/`. The Apache error log says:
+
+  ```
+  [core:error] [pid 3318] (13)Permission denied: [client 10.0.4.9:51544] AH00035: access to /index.html
+  denied (filesystem path '/var/www/html/index.html') because search permissions are missing on a
+  component of the path
+  ```
+
+  You have checked the obvious:
+
+  ```
+  # namei -l /var/www/html/index.html
+  dr-xr-xr-x root   root   /
+  drwxr-xr-x root   root   var
+  drwxr-xr-x root   root   www
+  drwxr-xr-x root   root   html
+  -rw-r--r-- deploy deploy index.html
+  # sudo -u apache cat /var/www/html/index.html | head -1
+  <!doctype html>
+  ```
+
+  Every directory is searchable, the file is world-readable, and the `apache` user can read it from a shell.
+  httpd has not been reconfigured.
+prompt: The apache user can read the file from a shell but httpd cannot. What do you run to see the denial that explains it?
+accepted:
+  - exact: ausearch -m avc -ts recent
+  - regex: '^ausearch(?=.* -m (?:avc|avc,user_avc|user_avc,avc)(?: |$))(?: (?:-m (?:avc|avc,user_avc|user_avc,avc)|-ts (?:recent|today|this-hour|boot)|-c httpd|-i|--interpret))+$'
+    display: ausearch -m AVC -ts today -c httpd -i
+  - regex: '^ausearch -m avc(?: -ts (?:recent|today|this-hour|boot))? ?\| ?audit2why$'
+    display: ausearch -m avc -ts recent | audit2why
+  - regex: '^grep(?: -[ia]+)* ["'']?(?:avc|denied)["'']? /var/log/audit/audit\.log$'
+    display: grep avc /var/log/audit/audit.log
+  - exact: sealert -a /var/log/audit/audit.log
+hints:
+  - A shell running as apache and the httpd process share a uid but not every security attribute. What does the process have that the shell lacks?
+  - On RHEL the kernel enforces a second, label-based access check after the mode bits, and it logs each refusal to the audit log.
+  - Search the audit log for access vector cache (AVC) messages from the last few minutes.
+explanation: |
+  The mode bits allow the read (the `apache` shell proves it), so something besides DAC refuses httpd.
+  On RHEL that is **SELinux**: httpd runs in the `httpd_t` domain, a shell started with `sudo -u apache`
+  does not, and the policy decides by labels. Every refusal is logged to the audit log as an **AVC**
+  record, and `ausearch -m avc -ts recent` shows those from the last 10 minutes:
+
+  ```
+  type=AVC msg=audit(1765000012.441:5121): avc:  denied  { getattr } for  pid=3318 comm="httpd"
+    path="/var/www/html/index.html" scontext=system_u:system_r:httpd_t:s0
+    tcontext=unconfined_u:object_r:user_home_t:s0 tclass=file permissive=0
+  ```
+
+  What to look for:
+
+  - `scontext` (who: `httpd_t`) and `tcontext` (what: `user_home_t`). `mv` keeps a file's label, so the
+    release still carries the home-directory label it was created with. `cp` would have given it the
+    directory's `httpd_sys_content_t`.
+  - `comm` and `path`, to make sure it is this request and this file.
+
+  The fix is `restorecon -Rv /var/www/html`, which resets labels to what the policy expects for that path
+  (`ls -Z` confirms). Do not `setenforce 0`: it removes the protection for the whole host and hides the
+  next problem. Make the pipeline (or the runbook) use `cp`, `install` or `rsync`, which don't carry home labels.
+follow_up:
+  - SELinux contexts and ls -Z
+  - Why mv keeps a label and cp does not
+  - restorecon versus chcon versus semanage fcontext

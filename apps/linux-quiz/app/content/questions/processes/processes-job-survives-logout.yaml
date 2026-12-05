@@ -1,0 +1,51 @@
+slug: processes-job-survives-logout
+title: The migration dies every time the VPN drops
+category: processes
+difficulty: beginner
+severity: SEV-3
+environment:
+  host: db-migrate-01
+  os: Ubuntu 24.04
+  role: jump host for a database migration
+  script: /opt/migrate/migrate.sh (about 6 hours)
+  restriction: change freeze, no new packages (tmux and screen are not installed)
+incident: |
+  A database migration has to run tonight from `db-migrate-01`. The script `/opt/migrate/migrate.sh`
+  takes about six hours and can safely be restarted. Twice already you started it with `./migrate.sh &`
+  from `/opt/migrate` over SSH, and twice the VPN dropped after an hour: when you logged back in, the
+  script was gone and its log simply stopped, with no error.
+
+  The change freeze means nothing can be installed, so `tmux` and `screen` are not an option. You are in
+  `/opt/migrate` again and want to start the script so that it keeps running when your SSH session ends,
+  and gives you your prompt back.
+prompt: What command do you run to start migrate.sh in the background so that it survives the end of your SSH session?
+accepted:
+  - exact: nohup ./migrate.sh &
+  - regex: '^nohup (?:(?:ba)?sh (?:\./|/opt/migrate/)?|\./|/opt/migrate/)migrate\.sh(?: (?:[12]?>>?|&>) ?\S+(?: 2>&1| 2> ?\S+)?)?(?: < ?/dev/null)? ?&$'
+    display: nohup ./migrate.sh > migrate.log 2>&1 &
+  - regex: '^setsid (?:(?:-f|--fork) )?(?:(?:ba)?sh (?:\./|/opt/migrate/)?|\./|/opt/migrate/)migrate\.sh(?: (?:[12]?>>?|&>) ?\S+(?: 2>&1| 2> ?\S+)?)?(?: < ?/dev/null)?(?: ?&)?$'
+    display: setsid -f ./migrate.sh > migrate.log 2>&1
+hints:
+  - When the SSH session ends, the shell's jobs are sent a signal meaning "your terminal hung up", and by default that ends them.
+  - There is a standard command, available everywhere, that starts a program with that hang-up signal ignored.
+  - Put the "no hang-up" command in front of the script, and keep the trailing ampersand so you get your prompt back.
+explanation: |
+  `nohup ./migrate.sh &` starts the script with **SIGHUP** ignored. When an SSH session ends, the kernel
+  sends SIGHUP to the session, and bash passes it on to its jobs, which is what killed `./migrate.sh &`.
+  `nohup` also sends output that would go to the vanished terminal to `nohup.out`; redirect it yourself to
+  choose the file: `nohup ./migrate.sh > migrate.log 2>&1 &`. `setsid -f` achieves the same by starting the
+  script in a new session with no controlling terminal.
+
+  What to look for:
+
+  - The shell prints a job number and PID; `pgrep -af migrate.sh` should still show it after you log out
+    and back in.
+  - `tail -f migrate.log` (or `nohup.out`) to follow progress from a new session.
+
+  If you started a job without nohup and it is still running, `disown -h %1` (or `disown`) in that same
+  shell protects it after the fact. For anything regular, a systemd unit or `systemd-run` is the cleaner
+  way to run long jobs, and `tmux` is the comfortable one once the freeze is over.
+follow_up:
+  - SIGHUP and what happens to jobs when a terminal closes
+  - nohup, disown and setsid compared
+  - Running one-off jobs with systemd-run

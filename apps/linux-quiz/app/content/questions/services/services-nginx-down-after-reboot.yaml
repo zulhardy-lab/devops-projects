@@ -1,0 +1,43 @@
+slug: services-nginx-down-after-reboot
+title: The website is down after a reboot
+category: services
+difficulty: beginner
+severity: SEV-2
+environment:
+  host: web-03
+  os: RHEL 9
+  role: nginx reverse proxy
+  last change: kernel patching and reboot at 02:00
+incident: |
+  After the scheduled kernel patching and reboot at 02:00, the public website served by `web-03` stopped
+  answering: browsers show "connection refused". The host itself came back fine, SSH works, and the
+  application servers behind it are healthy. Nginx is supposed to start at boot as a systemd service.
+  Nobody has touched the nginx configuration in weeks, as far as the team knows.
+prompt: What do you run first to see whether nginx is running and, if not, why it stopped?
+accepted:
+  - exact: systemctl status nginx
+  - exact: systemctl status nginx.service
+  - exact: service nginx status
+  - regex: '^systemctl(?: (?:-l|--full|--no-pager))* status nginx(?:\.service)?(?: (?:-l|--full|--no-pager|-n ?\d+|--lines[= ]\d+))*$'
+    display: systemctl status nginx -l --no-pager
+hints:
+  - Nginx is managed by systemd here, so ask systemd about the unit's state.
+  - The systemd control command has a verb that shows a unit's state together with its latest log lines.
+  - Run the systemd control command with the status verb and the service name.
+explanation: |
+  `systemctl status nginx` answers both questions at once: the **Active:** line says whether the unit is
+  running, failed or inactive, and the last few journal lines underneath usually say why.
+
+  What to look for:
+
+  - `Active: failed` with a result such as `exit-code`: nginx tried to start and failed. The log lines often
+    show the reason, for example a configuration error or "Address already in use".
+  - `Active: inactive (dead)` and `disabled` on the `Loaded:` line: it was never enabled to start at boot.
+    Fix with `systemctl enable --now nginx`.
+
+  If the lines are cut off, read more with `journalctl -u nginx -b`. If it is a configuration error, check
+  it with `nginx -t`, fix it, and then `systemctl start nginx`.
+follow_up:
+  - Enabled versus active in systemd
+  - Reading a unit's logs since the last boot
+  - Testing nginx configuration before restarting

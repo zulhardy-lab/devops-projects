@@ -1,0 +1,52 @@
+slug: kubernetes-configmap-not-picked-up
+title: The ConfigMap changed but the pods still use the old relay
+category: kubernetes
+difficulty: intermediate
+severity: SEV-3
+environment:
+  cluster: k8s-prod-1
+  namespace: messaging
+  workload: deployment notifier (4 replicas, envFrom configMapRef notifier-config)
+  kubectl context default namespace: default
+  last change: notifier-config SMTP_HOST changed at 11:05
+incident: |
+  The old mail relay `smtp-old.corp.internal` is being shut down at 13:00. At 11:05 the platform team
+  changed `SMTP_HOST` in the ConfigMap `notifier-config` (namespace `messaging`) to
+  `smtp-relay.corp.internal` and applied it. `kubectl get configmap notifier-config -n messaging -o yaml`
+  shows the new value.
+
+  An hour later the relay's logs still show every notifier pod connecting to the old host, and:
+
+  ```
+  $ kubectl exec -n messaging deploy/notifier -- printenv SMTP_HOST
+  smtp-old.corp.internal
+  ```
+
+  The deployment reads the ConfigMap with `envFrom`. Emails must keep flowing while you fix it.
+prompt: What single command gets all notifier pods onto the new SMTP_HOST with a normal rolling update?
+accepted:
+  - exact: kubectl rollout restart deployment/notifier -n messaging
+  - regex: '^(?=.*(?:-n ?|--namespace[= ])messaging(?: |$))kubectl(?: (?:-n ?|--namespace[= ])messaging)? rollout(?: (?:-n ?|--namespace[= ])messaging)? restart(?: (?:-n ?|--namespace[= ])messaging)? (?:deploy|deployments?)(?:/| )notifier(?: (?:-n ?|--namespace[= ])messaging)*$'
+    display: kubectl -n messaging rollout restart deploy notifier
+hints:
+  - The ConfigMap is correct. Ask yourself when a container reads its environment variables.
+  - Environment variables from a ConfigMap are copied in when the container starts and never change afterwards, so the pods must be replaced.
+  - Use the kubectl rollout subcommand that replaces a deployment's pods gradually without changing the spec you wrote.
+explanation: |
+  `kubectl rollout restart deployment/notifier -n messaging` adds a `restartedAt` annotation to the pod
+  template. That counts as a template change, so the deployment creates new pods with its usual rolling-update
+  rules (`maxUnavailable`, `maxSurge`) and emails keep flowing. Each new container reads `SMTP_HOST` from
+  the ConfigMap as it starts.
+
+  Why the change was ignored: values from `env`/`envFrom` are fixed when the container starts. Even a
+  ConfigMap mounted as a volume updates its files after a minute or so, but the app still has to re-read
+  them. Deleting the pods by hand also works, but can take several down at once.
+
+  What to look for next: `kubectl rollout status deployment/notifier -n messaging` until all four replicas
+  are replaced, then the `printenv` check again and the new relay's logs. To make this automatic, have
+  the chart put a hash of the ConfigMap in a pod-template annotation, or use an immutable, versioned
+  ConfigMap name.
+follow_up:
+  - ConfigMaps as environment variables versus mounted files
+  - Checksum annotations to roll pods on config changes
+  - Immutable ConfigMaps

@@ -1,0 +1,49 @@
+slug: logs-find-hidden-logfile
+title: Where does the vendor daemon write its log?
+category: logs
+difficulty: intermediate
+severity: SEV-3
+environment:
+  host: fin-batch-01
+  os: RHEL 9
+  role: runs a third-party ledger reconciliation daemon
+  process: ledgerd, PID 23817, started by a vendor init script
+  last change: vendor upgrade to 7.2 last week
+incident: |
+  Since last week's vendor upgrade, the nightly reconciliation run by `ledgerd` reports "partial
+  success" with no details. The vendor's support asks for "the daemon log" but their documentation
+  only says "logs are written to the configured log directory", and the configuration file was
+  replaced by the upgrade.
+
+  There is nothing under `/var/log` with an obvious name, and `journalctl` has no entries from it:
+  the daemon was started by an old init script and writes its own file. The process is running right
+  now as PID 23817.
+prompt: What command lists the files that PID 23817 has open, so you can spot its log file?
+accepted:
+  - exact: lsof -p 23817
+  - regex: '^lsof(?: (?:-n|-p|-np|-pn))* -p ?23817(?: (?:-n|-p|-np|-pn))*(?: ?\| ?(?:grep(?: -[iev]+)* (?:"[^"]*"|''[^'']*''|\S+)|less))?$'
+    display: lsof -nP -p 23817 | grep -i log
+  - regex: '^ls(?: -[lah]+)* /proc/23817/fd/?(?: -[lah]+)*$'
+    display: ls -l /proc/23817/fd
+hints:
+  - A running process that writes a log keeps the file open, and the kernel knows every file a process has open.
+  - There is a classic tool that lists open files and can filter by process ID.
+  - Run the list-open-files tool with its process filter set to 23817.
+explanation: |
+  `lsof -p 23817` lists every file descriptor of the process: libraries, sockets and regular files.
+  Look at the lines whose type is `REG` and whose mode is opened for writing (`w` or `u` in the FD
+  column, for example `3w`), such as:
+
+  ```
+  ledgerd 23817 ledger  3w  REG  253,2  884213  /opt/ledger/var/run-2026.log
+  ```
+
+  If `lsof` is not installed, `ls -l /proc/23817/fd` shows the same links. Also check FD `1` and `2`:
+  if standard output points to a file, that is where error messages go.
+
+  Next, read the end of that file around the time of the last nightly run, and record the path in the
+  runbook (or point the vendor config back at `/var/log/ledgerd/`).
+follow_up:
+  - File descriptors and /proc/<pid>/fd
+  - Finding deleted-but-open log files with lsof +L1
+  - Who writes to a file with lsof <file>

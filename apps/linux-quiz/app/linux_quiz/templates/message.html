@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block title %}{{ title }}{% endblock %}
+{% block breadcrumb %}<span class="current">{{ title }}</span>{% endblock %}
+{% block content %}
+<div class="card-ltq">
+  <h1 class="h4">{{ title }}</h1>
+  <p class="text-muted-ltq mb-0">{{ text }}</p>
+</div>
+{% endblock %}

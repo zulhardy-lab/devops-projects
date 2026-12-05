@@ -1,0 +1,43 @@
+# Local development: Postgres plus the app on http://localhost:8080.
+#   cp env.example .env        (then change the password; .env is git-ignored)
+#   docker compose up -d --build
+# Data lives in the named volume "pgdata" and survives "docker compose down"; "down -v" deletes it.
+services:
+  db:
+    image: postgres:17@sha256:97fb53376be3e4fb1a8a61421daa69dcc3bf2fa39bda3259f5245f9a455af1a9
+    environment:
+      POSTGRES_USER: linuxquiz
+      POSTGRES_DB: linuxquiz
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      PGDATA: /var/lib/postgresql/data/pgdata
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "linuxquiz", "-d", "linuxquiz"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  app:
+    build: ./app
+    depends_on:
+      db:
+        condition: service_healthy
+    env_file: .env
+    environment:
+      REQUIRE_DATABASE: "true"
+      LTQ_CONFIG: production
+    # Migrate and sync the questions, then start the web server (in Kubernetes an initContainer does the first step).
+    command: ["sh", "-c", "flask --app wsgi ltq prepare && exec /app/entrypoint.sh"]
+    ports:
+      - "8080:8080"
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
+volumes:
+  pgdata:

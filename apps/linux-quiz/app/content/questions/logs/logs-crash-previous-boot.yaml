@@ -1,0 +1,47 @@
+slug: logs-crash-previous-boot
+title: The database host rebooted itself overnight
+category: logs
+difficulty: advanced
+severity: SEV-2
+environment:
+  host: hv-db-07
+  os: RHEL 9
+  role: MariaDB replica on a hypervisor with a hardware watchdog
+  journal: persistent (/var/log/journal exists)
+  uptime: 5 hours
+incident: |
+  Replication on `hv-db-07` lagged by two hours this morning. `uptime` shows the host has been up for
+  only five hours: it rebooted at about 03:12, and nobody scheduled that. The hardware watchdog is
+  configured to reset the machine if the OS stops responding.
+
+  `journalctl -b` and `dmesg` only show a clean boot and normal activity since 03:13, because both
+  describe the **current** boot. The journal is persistent on this host, so the messages written
+  before the reset are still on disk. You want the last things the system logged before it went down.
+prompt: What journalctl command shows the journal of the boot that ended with the unexpected reboot?
+accepted:
+  - exact: journalctl -b -1 -e
+  - regex: '^journalctl(?: (?:-[exrk]+|-n ?\d+|--lines[= ]\d+|-p ?[a-z0-9.]+|--priority[= ][a-z0-9.]+|--no-pager|-o ?\S+|--output[= ]\S+|--pager-end|--reverse))* (?:-[exrk]*b ?-1|--boot[= ]-1)(?: (?:-[exrk]+|-n ?\d+|--lines[= ]\d+|-p ?[a-z0-9.]+|--priority[= ][a-z0-9.]+|--no-pager|-o ?\S+|--output[= ]\S+|--pager-end|--reverse))*$'
+    display: journalctl -b -1 -n 200
+hints:
+  - Everything you looked at so far belongs to the current boot; the evidence is in the one before it.
+  - journalctl numbers boots relative to the current one, and its boot option takes such an offset.
+  - Use the boot option with the offset for the previous boot, and jump to the end of the output.
+explanation: |
+  `journalctl -b -1` selects the previous boot (`0` is the current one, `-1` the one before); `-e`
+  jumps to its end, which is where the story of a crash is. Beware `-b 1`: a positive number counts
+  from the **oldest** boot in the journal. `journalctl --list-boots` shows the offsets and time ranges.
+
+  How to read the end of the previous boot:
+
+  - **Clean shutdown**: you see services stopping and `systemd-shutdown` lines. Something rebooted it on purpose.
+  - **Abrupt stop**: normal messages and then nothing. A hard reset (watchdog, power) leaves no shutdown lines.
+    Look at the minutes before: OOM kills, `hung_task` or `soft lockup` warnings, I/O errors, or a flood of
+    `mariadbd` errors.
+  - Narrow it with `journalctl -b -1 -p warning` or `-k` for kernel messages only.
+
+  If the last minutes look perfectly normal, the kernel may have frozen without logging; then configure
+  `kdump` so the next crash leaves a vmcore.
+follow_up:
+  - journalctl --list-boots and boot offsets
+  - Making the journal persistent (Storage=persistent)
+  - Capturing kernel crashes with kdump

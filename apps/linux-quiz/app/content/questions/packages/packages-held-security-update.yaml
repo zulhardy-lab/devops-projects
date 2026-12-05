@@ -1,0 +1,65 @@
+slug: packages-held-security-update
+title: OpenSSL security update is "kept back"
+category: packages
+difficulty: intermediate
+severity: SEV-2
+environment:
+  host: pay-gw-01
+  os: Ubuntu 24.04
+  role: payment gateway API (PCI scope)
+  package source: Ubuntu archive (noble-updates and noble-security)
+  last change: change freeze for the PCI audit in March, since lifted
+incident: |
+  A critical OpenSSL advisory came out this morning and the vulnerability scanner still flags `pay-gw-01`
+  an hour after the patch run. On the host:
+
+  ```
+  $ sudo apt update && sudo apt upgrade
+  ...
+  The following packages have been kept back:
+    libssl3t64 openssl
+  0 upgraded, 0 newly installed, 0 to remove and 2 not upgraded.
+  $ apt policy openssl | head -3
+  openssl:
+    Installed: 3.0.13-0ubuntu3.1
+    Candidate: 3.0.13-0ubuntu3.4
+  ```
+
+  The candidate comes from `noble-security`, where updates are not phased, and it needs no new
+  dependencies. Every other host took the update without trouble. This host was under a change freeze for
+  the PCI audit in the spring; the freeze ticket is closed but says nothing about how it was enforced.
+prompt: Before forcing anything, what do you run to check whether apt is refusing these upgrades because someone told it to?
+accepted:
+  - exact: apt-mark showhold
+  - regex: '^apt-mark showhold(?: (?:openssl|libssl3t64))*$'
+    display: apt-mark showhold openssl libssl3t64
+  - regex: '^dpkg --get-selections(?: (?:openssl|libssl3t64|[''"]?\*ssl\*[''"]?))* ?\| ?grep (?:-w |-i )*[''"]?hold[''"]?$'
+    display: dpkg --get-selections | grep hold
+  - regex: '^dpkg -l(?: (?:openssl|libssl3t64))* ?\| ?grep [''"]?\^hi?[''"]?$'
+    display: dpkg -l | grep '^hi'
+hints:
+  - A newer version is available and installable, yet apt quietly skips it on this host alone. What could the freeze have left behind?
+  - apt and dpkg can mark a package so that it is never upgraded automatically, and that mark outlives tickets.
+  - Ask apt-mark to show the packages that carry that mark.
+explanation: |
+  "Kept back" means apt chose not to upgrade a package. With no phasing and no new dependencies, the
+  remaining usual reason is a **hold**, which is exactly the kind of thing a freeze leaves behind
+  (`apt-mark hold openssl libssl3t64`). Holds never expire on their own.
+
+  ```
+  $ apt-mark showhold
+  libssl3t64
+  openssl
+  ```
+
+  `dpkg --get-selections | grep hold` shows the same thing from dpkg's side, and in `dpkg -l` a held
+  package's line starts with `hi` instead of `ii`.
+
+  If they are held, release and patch them (`apt-mark unhold openssl libssl3t64`, then
+  `apt upgrade`), restart the services that use libssl (`needrestart` lists them), and look for other
+  holds from the same freeze. Avoid `apt install --allow-change-held-packages` as the fix: it upgrades
+  without removing the hold, so the next advisory hits the same wall.
+follow_up:
+  - Why apt keeps packages back (holds, phasing, new dependencies)
+  - Restarting services after a library update with needrestart
+  - Enforcing change freezes without leaving holds behind

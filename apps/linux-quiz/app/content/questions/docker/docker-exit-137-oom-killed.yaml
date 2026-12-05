@@ -1,0 +1,53 @@
+slug: docker-exit-137-oom-killed
+title: The report worker died with exit code 137
+category: docker
+difficulty: intermediate
+severity: SEV-3
+environment:
+  host: batch-01
+  os: Ubuntu 24.04
+  engine: Docker 27
+  container: report-worker, started with --memory 512m and no restart policy
+  last change: month-end reports started last night, much larger than daily ones
+incident: |
+  The month-end reports were not generated. On `batch-01`:
+
+  ```
+  $ docker ps -a --filter name=report-worker
+  CONTAINER ID   IMAGE                         STATUS                       NAMES
+  4f1c9e2a7b30   registry.internal/reports:5.2 Exited (137) 6 hours ago     report-worker
+  ```
+
+  `docker logs report-worker` simply stops in the middle of `rendering department 14 of 31`: no error,
+  no stack trace. Exit code 137 means the process was killed by SIGKILL. A colleague says that could also
+  be someone running `docker kill`, or `docker stop` timing out, and nobody admits to either. The
+  container was started with a 512 MB memory limit.
+prompt: Which docker command do you run to find out whether the kernel OOM killer stopped report-worker?
+accepted:
+  - exact: docker inspect -f '{{.State.OOMKilled}}' report-worker
+  - exact: docker inspect report-worker
+  - exact: docker container inspect report-worker
+  - regex: '^docker (?:container )?inspect (?:(?:-f|--format)[ =]([''"]?)\{\{ ?(?:json )?\.state(?:\.oomkilled)? ?\}\}\1 report-worker|report-worker (?:-f|--format)[ =]([''"]?)\{\{ ?(?:json )?\.state(?:\.oomkilled)? ?\}\}\2)$'
+    display: docker inspect --format '{{json .State}}' report-worker
+hints:
+  - 137 is 128 + 9. Something sent SIGKILL; you need to know who, and Docker records some facts about how the container stopped.
+  - The container's state, kept after it exits, includes the exit code, the finish time and a flag for being killed for running out of memory.
+  - Inspect the container, and use a Go template that prints just State.OOMKilled.
+explanation: |
+  `docker inspect -f '{{.State.OOMKilled}}' report-worker` prints `true` if the kernel's OOM killer
+  killed the container's process because the cgroup hit its memory limit, and `false` otherwise. The
+  whole `State` block (`docker inspect report-worker`) also shows `ExitCode: 137` and `FinishedAt`.
+
+  What to look for:
+
+  - **`true`**: the month-end run needs more than 512 MB. Confirm with the kernel log at the finish time
+    (`journalctl -k --since ...` shows `Memory cgroup out of memory: Killed process ...`).
+  - **`false`** with exit 137: the kill came from outside the cgroup limit: `docker kill`, a `docker stop`
+    that timed out, or the host-wide OOM killer. Check `docker events --since 7h` and the kernel log.
+
+  If it was OOM, raise the limit for the month-end run (`--memory 1g`) or make the job stream departments
+  instead of holding them all in memory, then run it again. Watch it with `docker stats report-worker`.
+follow_up:
+  - Exit codes 137, 139 and 143 in containers
+  - Container memory limits and the cgroup OOM killer
+  - docker events for kills and stops

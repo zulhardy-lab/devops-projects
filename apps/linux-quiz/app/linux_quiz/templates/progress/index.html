@@ -1,0 +1,79 @@
+{% extends "base.html" %}
+{% from "components/macros.html" import metric_card, progress_bar %}
+{% set active_nav = "progress" %}
+{% block title %}Progress{% endblock %}
+{% block breadcrumb %}Learning / <span class="current">Progress</span>{% endblock %}
+{% block content %}
+<div>
+  <h1 class="page-title">Your troubleshooting profile</h1>
+  <div class="text-muted-ltq">Where you're strong, where you're guessing, and what to practise next.</div>
+</div>
+
+<div class="metrics metrics-6">
+  {{ metric_card("Total score", "{:,}".format(summary.total_score), None, "green") }}
+  {{ metric_card("Completed", summary.completed) }}
+  {{ metric_card("Failed", summary.failed) }}
+  {{ metric_card("Skipped", summary.skipped) }}
+  {{ metric_card("Day streak", summary.day_streak, "days · best " ~ summary.longest_day_streak) }}
+  {{ metric_card("Answer streak", summary.answer_streak, "· best " ~ summary.longest_answer_streak) }}
+</div>
+
+<section class="card-ltq card-stack">
+  <h2 class="side-title mb-0">By category</h2>
+  <div class="table-responsive">
+    <table class="table table-ltq mb-0">
+      <thead><tr><th>Category</th><th>Mastery</th><th>Solved</th><th>Failed</th><th>Avg hints</th><th>XP</th></tr></thead>
+      <tbody>
+        {% for c in categories %}
+        <tr>
+          <td>{{ c.name }}</td>
+          <td class="mastery-cell">{{ progress_bar(c.mastery_pct, "green" if c.label == "strong" else "red" if c.label == "weak" else "blue", c.name ~ " mastery") }}<span class="mono">{{ c.mastery_pct }}%</span>{% if c.label %} <span class="{{ 'text-green' if c.label == 'strong' else 'text-red' }}">{{ c.label }}</span>{% endif %}</td>
+          <td class="mono">{{ c.solved }}</td>
+          <td class="mono">{{ c.failed }}</td>
+          <td class="mono">{{ "%.1f" | format(c.avg_hints) }}</td>
+          <td class="mono">{{ "{:,}".format(c.xp) }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <div class="metric-label">Mastery weighs solving without hints above solving with them. Strong ≥ 70%, weak &lt; 50%, once you've tried 3 questions in a category.</div>
+</section>
+
+<div class="dash-grid">
+  <section class="card-ltq card-stack">
+    <h2 class="side-title mb-0">By difficulty</h2>
+    {% for d in difficulties %}
+    <div>
+      <div class="bar-label"><span>{{ d.difficulty.capitalize() }}</span><span class="mono">{{ d.solved }} of {{ d.total }} · {{ d.pct }}%</span></div>
+      {{ progress_bar(d.pct, "green" if d.difficulty == "beginner" else "amber" if d.difficulty == "intermediate" else "red", d.difficulty ~ " solved") }}
+    </div>
+    {% endfor %}
+    <div class="metric-label">Percent = solved out of attempted at that level.</div>
+  </section>
+
+  <section class="card-ltq card-stack">
+    <h2 class="side-title mb-0">Recommended learning path</h2>
+    <div class="metric-label">Built from your three weakest categories.</div>
+    {% if path %}
+    <ol class="path-list">
+      {% for step in path %}
+      <li>
+        <span class="mono path-num">{{ "%02d" | format(loop.index) }}</span>
+        <span>
+          <span class="d-block fw-semibold">{{ step.category.name }}</span>
+          <span class="d-block metric-label">
+            {%- for d, n in step.remaining_by_difficulty.items() %}{% if not loop.first %} · then {% endif %}{{ n }} {{ d }}{% endfor %} left
+            {%- if step.failed_to_retry %}, {{ step.failed_to_retry }} failed earlier: retry {{ "it" if step.failed_to_retry == 1 else "them" }}{% endif %}
+          </span>
+        </span>
+      </li>
+      {% endfor %}
+    </ol>
+    {% if first_step %}<div><a class="btn btn-ltq-primary btn-sm" href="{{ url_for('play.question', slug=first_step.slug, mode='study') }}">Start path 01 →</a></div>{% endif %}
+    {% else %}
+    <p class="text-muted-ltq mb-0">Every question is solved. Replay any of them to raise your score.</p>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

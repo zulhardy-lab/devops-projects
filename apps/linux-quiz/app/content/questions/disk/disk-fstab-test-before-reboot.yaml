@@ -1,0 +1,59 @@
+slug: disk-fstab-test-before-reboot
+title: New fstab line, reboot tonight
+category: disk
+difficulty: intermediate
+severity: SEV-3
+environment:
+  host: minio-02
+  os: Ubuntu 24.04
+  role: object storage node (MinIO)
+  console: cloud provider serial console is disabled by policy
+  last change: new 2 TB volume formatted as XFS and added to /etc/fstab ten minutes ago
+incident: |
+  A colleague added a data volume to `minio-02` and appended this line to `/etc/fstab`:
+
+  ```
+  UUID=6c1f0d2e-3a9b-4f7e-9d21-0e5b7c8a4f13  /srv/minio/data2  xfs  defaults,noatime  0 2
+  ```
+
+  They created `/srv/minio/data2` but have not mounted anything yet. The host is in tonight's kernel
+  patching window and will reboot at 23:00.
+
+  Last quarter a typo in fstab on another node sent it into systemd's emergency mode at boot. With the
+  serial console disabled, it took a ticket to the cloud provider and four hours to recover. You want any
+  mistake in fstab to show up now, while you still have a working SSH session.
+prompt: What one command tests /etc/fstab now, without rebooting, so an error shows up while you are still logged in?
+accepted:
+  - exact: mount -a
+  - exact: findmnt --verify
+  - regex: '^mount (?:-a ?-v|-v ?-a|-av|-va|-fav|-fva|-afv|-avf|-vaf|-vfa|-fa|-af|-a ?-f|-f ?-a|-a -v -f|-a -f -v|-f -a -v|--all(?: (?:-v|--verbose|-f|--fake))*)$'
+    display: mount -av
+  - regex: '^findmnt (?:-x|--verify)(?: (?:-v|--verbose|--tab-file /etc/fstab))*$'
+    display: findmnt --verify --verbose
+hints:
+  - Reading the file again will not catch a wrong UUID or filesystem type. You want the system to try using it.
+  - At boot, every line in fstab that is not noauto is mounted. You can ask for exactly the same thing on the running system.
+  - Ask mount to mount everything listed in fstab (verbosely), or ask findmnt to verify the file.
+explanation: |
+  `mount -a` mounts every filesystem in `/etc/fstab` that is not already mounted and not marked `noauto`,
+  which is what happens at boot. If the UUID does not exist, the type is wrong or an option is misspelt,
+  it fails now with a clear message instead of at 23:00. `mount -av` shows what it did for each line.
+
+  `findmnt --verify` checks the file without mounting anything: that every source exists, that the
+  filesystem type matches what is on the device, that mount points exist, and that the options parse.
+  It is the safer first check on a host where mounting could disturb something.
+
+  What to look for:
+
+  - `mount: /srv/minio/data2: special device UUID=... does not exist` → wrong UUID; compare with
+    `lsblk -f` or `blkid`.
+  - `wrong fs type, bad option, bad superblock` → type or options are wrong.
+  - `mount: (hint) your fstab has been modified, but systemd still uses the old version` → run
+    `systemctl daemon-reload`, because at boot systemd generates mount units from fstab.
+
+  Also consider `nofail` for data volumes: a missing data disk then delays the boot instead of stopping it,
+  so you can still get in over SSH.
+follow_up:
+  - How systemd turns fstab into .mount units
+  - nofail and x-systemd.device-timeout
+  - Using UUIDs or labels instead of /dev/sdX names

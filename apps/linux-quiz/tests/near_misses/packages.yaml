@@ -1,0 +1,49 @@
+# Plausible answers that must NOT be accepted, per question slug (3 to 6 each).
+packages-installed-version:
+  - nginx -v
+  - apt show nginx
+  - rpm -q nginx
+  - apt install nginx
+  - which nginx
+packages-which-package-owns-file:
+  - rpm -q xmllint
+  - which xmllint
+  - dnf search xmllint
+  - rpm -ql libxml2
+  - dnf install xmllint
+  - dnf info xmllint
+packages-dpkg-interrupted:
+  - apt --fix-broken install
+  - apt-get -f install
+  - dpkg --configure
+  - dpkg-reconfigure -a
+  - rm /var/lib/dpkg/lock-frontend
+  - apt-get upgrade
+packages-held-security-update:
+  - apt-mark unhold openssl libssl3t64
+  - apt upgrade
+  - apt full-upgrade
+  - apt install openssl
+  - apt-mark showmanual
+  - apt policy openssl
+packages-verify-modified-binary:
+  - dpkg -s openssh-server
+  - dpkg -L openssh-server
+  - sha256sum /usr/sbin/sshd
+  - apt install --reinstall openssh-server
+  - debsums -l
+  - rpm -V openssh-server
+packages-missing-shared-library:
+  - rpm -qf /usr/lib64/libpq.so.5
+  - dnf install libpq.so.5
+  - ldd /opt/acme-reports/bin/acmerep
+  - dnf search postgresql
+  - ldconfig -p | grep libpq
+  - rpm -q libpq
+packages-dnf-undo-bad-update:
+  - dnf history undo last
+  - dnf history rollback 53
+  - dnf history rollback 52
+  - dnf history undo 52
+  - dnf downgrade python3.11
+  - dnf history info 53

@@ -1,0 +1,45 @@
+slug: docker-container-exits
+title: The new container exits straight away
+category: docker
+difficulty: beginner
+severity: SEV-3
+environment:
+  host: docker-01
+  os: Ubuntu 24.04
+  engine: Docker 27
+  container: billing-api
+  last change: new image tag pulled today
+incident: |
+  You started the new release of the billing service on `docker-01` with
+  `docker run -d --name billing-api registry.internal/billing-api:2.4.0`. The command printed a container
+  ID, but the service never answered. `docker ps` does not list it, and `docker ps -a` shows
+  `billing-api` with status `Exited (1) 5 seconds ago`. The previous tag, 2.3.9, ran fine on the same host
+  with the same command and environment.
+prompt: What do you run next to see why the billing-api container exited?
+accepted:
+  - exact: docker logs billing-api
+  - exact: docker container logs billing-api
+  - regex: '^docker (?:container )?logs(?: (?:-f|--follow|-t|--timestamps|--details|(?:-n|--tail)[= ]?(?:\d+|all)|--since[= ]\S+))* billing-api(?: (?:-f|--follow|-t|--timestamps|--details|(?:-n|--tail)[= ]?(?:\d+|all)|--since[= ]\S+))*$'
+    display: docker logs --tail 50 billing-api
+hints:
+  - The container ran for a moment, so its process probably printed something before it stopped.
+  - Docker keeps the standard output and error of a container even after it has exited.
+  - Ask docker for the logs of the container by its name.
+explanation: |
+  `docker logs billing-api` prints what the container's main process wrote to standard output and standard
+  error, and it works on stopped containers too. Exit code 1 means the application itself gave up, so its
+  last lines usually say why.
+
+  What to look for:
+
+  - A missing or renamed environment variable, or a configuration file the new version expects.
+  - A failed connection to a database or another service at start-up.
+  - A stack trace or "exec format error" (an image built for the wrong CPU architecture).
+
+  Next, compare the new image's expectations with the old one (`docker inspect billing-api` shows the
+  command, environment and exit code), fix the cause, remove the stopped container with
+  `docker rm billing-api`, and start it again. Roll back to 2.3.9 if the fix will take time.
+follow_up:
+  - Docker exit codes and what they mean
+  - docker logs options (--tail, --since, -f)
+  - Inspecting a stopped container

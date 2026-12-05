@@ -1,0 +1,64 @@
+# Plausible answers that must NOT be accepted, per question slug (3 to 6 each).
+services-nginx-down-after-reboot:
+  - systemctl start nginx
+  - systemctl restart nginx
+  - journalctl -u nginx
+  - nginx -t
+  - systemctl status
+services-grafana-not-enabled-at-boot:
+  - systemctl enable grafana-server
+  - systemctl is-active grafana-server
+  - systemctl start grafana-server
+  - systemctl enable --now grafana-server
+  - systemctl list-unit-files --state=enabled
+services-degraded-failed-units:
+  - systemctl is-system-running
+  - systemctl list-units
+  - systemctl list-units --state=running
+  - systemctl status
+  - systemctl reset-failed
+services-postfix-masked:
+  - systemctl enable postfix
+  - systemctl start postfix
+  - systemctl daemon-reload
+  - systemctl unmask
+  - systemctl mask postfix
+  - systemctl enable --now postfix
+services-unit-edit-not-applied:
+  - systemctl restart payments-api
+  - systemctl reload payments-api
+  - systemctl daemon-reexec
+  - systemctl reload
+  - systemctl reset-failed payments-api
+services-celery-start-limit-hit:
+  - systemctl start celery-worker
+  - systemctl restart celery-worker
+  - systemctl enable --now celery-worker
+  - systemctl is-failed celery-worker
+  - systemctl reset-failed redis
+services-nginx-test-before-reload:
+  - systemctl reload nginx
+  - systemctl restart nginx
+  - nginx -s reload
+  - systemctl status nginx
+  - nginx -v
+services-backup-timer-missed:
+  - crontab -l
+  - systemctl status pg-backup
+  - journalctl -u pg-backup
+  - systemctl list-units --type=timer
+  - systemctl start pg-backup
+services-kafka-limit-override:
+  - systemctl daemon-reload
+  - systemctl restart kafka
+  - systemctl show -p limitnofile kafka
+  - systemctl status kafka
+  - cat /usr/lib/systemd/system/kafka.service
+  - ulimit -n
+services-portal-slow-after-boot:
+  - systemd-analyze blame
+  - systemd-analyze
+  - systemd-analyze plot
+  - systemctl list-dependencies app-portal
+  - systemctl status app-portal
+  - systemd-analyze critical-chain nfs-server

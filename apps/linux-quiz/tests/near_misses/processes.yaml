@@ -1,0 +1,62 @@
+# Plausible answers that must NOT be accepted, per question slug (3 to 6 each).
+processes-runaway-backup:
+  - pkill rsync
+  - kill rsync
+  - ps aux
+  - top
+  - pgrep backup
+processes-graceful-stop-sigterm:
+  - kill -9 41822
+  - kill -kill 41822
+  - kill -hup 41822
+  - kill -stop 41822
+  - pkill ledger-import
+processes-job-survives-logout:
+  - ./migrate.sh &
+  - ./migrate.sh
+  - bash migrate.sh &
+  - nohup migrate.sh &
+  - disown
+  - screen ./migrate.sh
+processes-zombie-parent:
+  - kill -9 5512
+  - kill 5512
+  - pstree -p 5512
+  - ps -p 5512
+  - ps aux | grep defunct
+processes-umount-target-busy:
+  - umount -l /mnt/archive
+  - umount -f /mnt/archive
+  - fuser -km /mnt/archive
+  - fuser /mnt/archive
+  - mount | grep archive
+processes-hung-export-strace:
+  - strace 3307
+  - kill -9 3307
+  - top -p 3307
+  - ps -fp 3307
+  - lsof -p 3307
+processes-fork-retry-ulimit:
+  - ulimit -n
+  - ulimit -s
+  - ulimit
+  - cat /proc/self/limits
+  - ps -u etl | wc -l
+processes-pkill-by-cmdline:
+  - pkill celery
+  - pkill -f celery
+  - pkill reports
+  - pkill -9 -f reports
+  - killall celery
+processes-unkillable-d-state:
+  - kill -9 7731
+  - kill -s kill 7731
+  - strace -p 7731
+  - ps -p 7731
+  - umount -f /srv/media
+processes-stale-proxy-environ:
+  - env
+  - printenv https_proxy
+  - cat /etc/environment
+  - systemctl show -p environment payments-gateway
+  - cat /proc/2290/cmdline

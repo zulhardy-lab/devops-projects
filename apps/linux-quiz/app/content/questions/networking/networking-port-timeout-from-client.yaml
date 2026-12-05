@@ -1,0 +1,59 @@
+slug: networking-port-timeout-from-client
+title: Orders service times out connecting to its database
+category: networking
+difficulty: beginner
+severity: SEV-2
+environment:
+  host: app-orders-03
+  os: RHEL 9
+  role: orders API
+  database: db-orders-01, PostgreSQL 16 on port 5432
+  last change: app-orders-03 moved to a new VLAN this morning
+incident: |
+  After `app-orders-03` was moved to a new VLAN this morning, the orders API no longer starts. Its log
+  ends with:
+
+  ```
+  psycopg.OperationalError: connection to server at "db-orders-01" (10.30.4.11), port 5432 failed:
+  Connection timed out
+  ```
+
+  The database team says PostgreSQL is running, `ss -tlnp` on `db-orders-01` shows it listening on
+  `0.0.0.0:5432`, and the other two API hosts (still on the old VLAN) are connected. From `app-orders-03`,
+  `ping db-orders-01` answers. The `nc` package (nmap-ncat) is installed.
+prompt: From app-orders-03, what one command tests whether a TCP connection to port 5432 on db-orders-01 can be opened?
+accepted:
+  - exact: nc -zv db-orders-01 5432
+  - regex: '^n(?:c|cat)(?=.* -[zvn46]*[zv])(?: (?:-[zvn46]+|-w ?\d+))+ (?:db-orders-01(?:\.\S+)?|10\.30\.4\.11) 5432$'
+    display: nc -zv -w 3 db-orders-01 5432
+  - regex: '^telnet (?:db-orders-01(?:\.\S+)?|10\.30\.4\.11) 5432$'
+    display: telnet db-orders-01 5432
+  - regex: '^curl -v telnet://(?:db-orders-01(?:\.\S+)?|10\.30\.4\.11):5432$'
+    display: curl -v telnet://db-orders-01:5432
+  - regex: '^nmap(?: -pn)? -p ?5432(?: -pn)? (?:db-orders-01(?:\.\S+)?|10\.30\.4\.11)$'
+    display: nmap -p 5432 db-orders-01
+hints:
+  - Ping uses ICMP. A firewall can let ICMP through and still drop TCP to one port, so test the exact port the application uses.
+  - The netcat tool can open a TCP connection, report whether it succeeded and close it again without sending data.
+  - Run netcat in zero-I/O mode, verbose, with the database host and its port.
+explanation: |
+  `nc -zv db-orders-01 5432` tries a TCP handshake to that port from this host, the same path the
+  application takes. `-z` closes the connection as soon as it opens, `-v` prints the result. Add `-w 3` to
+  give up after three seconds.
+
+  What to look for:
+
+  - **`Connected to 10.30.4.11:5432`** (or "succeeded"): the network is fine; look at PostgreSQL's
+    `pg_hba.conf`, which may not allow the new VLAN's subnet (that gives an authentication error, though,
+    not a timeout).
+  - **`TIMEOUT`**: the SYN gets no answer. Something in between, or the database host's own firewall,
+    drops traffic from the new VLAN. Because the old VLAN works, suspect a rule scoped by source subnet:
+    `firewall-cmd --list-all` on `db-orders-01`, or the network ACL between the VLANs.
+  - **`Connection refused`**: the host answered with a reset; nothing listens on that address, or a
+    firewall rejects instead of dropping.
+
+  Ping succeeding only proves ICMP gets through. It says nothing about TCP port 5432.
+follow_up:
+  - Timeout versus refused, and what each says about the path
+  - Why a successful ping proves little about a TCP port
+  - Source-based firewall rules after moving a host between VLANs
