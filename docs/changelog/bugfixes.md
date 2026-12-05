@@ -59,6 +59,16 @@ its final review.
   `test_sudo_followed_by_its_own_option_is_kept`.
 - **Regression risk:** low. An answer like `sudo -u postgres psql` must be listed in full where a question wants it.
 
+#### The PR's lint job failed on `integration.sh`
+
+- **Problem:** the first CI run of the linux-quiz PR failed `lint` (and so `quality`): shellcheck SC2015 in
+  `apps/linux-quiz/tests/integration.sh`.
+- **Root cause:** the CSRF/attempt check used `[ … ] && [ … ] || fail …`, which shellcheck flags because `fail`
+  could also run when the tests pass. shellcheck is not installed on the machine the app was built on, so CI was
+  its first run.
+- **Fix:** an explicit `if [ -z … ] || [ -z … ]; then fail …; fi`.
+- **Regression risk:** none; same behaviour. Integration test passes against the production config.
+
 #### Some accepted answers were shown in a case that does not work
 
 - **Problem:** the answers shown to learners included `getconf _nprocessors_onln`, `find … -size +1g` and

@@ -36,7 +36,9 @@ echo "== Study round-trip"
 page="$(curl "${curl_args[@]}" "${base}/play/${slug}?mode=study")"
 token="$(sed -n 's/.*name="csrf_token" value="\([^"]*\)".*/\1/p' <<<"${page}" | head -1)"
 attempt="$(sed -n 's/.*name="attempt_id" value="\([0-9]*\)".*/\1/p' <<<"${page}" | head -1)"
-[ -n "${token}" ] && [ -n "${attempt}" ] || fail "question page has no CSRF token or attempt id"
+if [ -z "${token}" ] || [ -z "${attempt}" ]; then
+  fail "question page has no CSRF token or attempt id"
+fi
 post() {
   curl "${curl_args[@]}" -H "Accept: application/json" --data-urlencode "csrf_token=${token}" \
     --data-urlencode "attempt_id=${attempt}" --data-urlencode "answer=$1" "${base}/play/${slug}/submit"
