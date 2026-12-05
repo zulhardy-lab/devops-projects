@@ -111,8 +111,9 @@ Nothing here can reach the cluster: give the user these steps and ask for the ou
    spread.
 2. Shut down the worker that holds the **primary**. Within about a minute the app answers on
    `http://<app>.192.168.0.120.nip.io/` and the Cluster shows the other instance as primary.
-3. After 10 minutes, a new instance (`<app>-pg-3`) is Running on the third worker, and the Cluster is back to 2
-   ready instances.
+3. About 10 minutes after the worker went down, a new database copy is Running on the third worker, with a new
+   PVC, and the Cluster is back to 2 ready instances. Don't go by its name: it may come back under the lost copy's
+   name.
 4. Start the worker again: everything stays healthy, the old pods leave `Terminating`.
 
 If step 3 doesn't happen, look at `kubectl -n cnpg-system get cronjob,jobs,pods -o wide` and the latest job's log
