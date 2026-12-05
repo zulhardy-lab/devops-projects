@@ -29,7 +29,7 @@ of your own. Every term is explained the first time it appears, and there's a wo
 |---|---|---|---|
 | **hpa-demo** | Load balancing and autoscaling on Kubernetes: pods go 1 → 5 → 1 as load rises and falls, shown live on a dashboard with a load slider. Runs on any cluster with metrics-server | [apps/hpa-demo](apps/hpa-demo/README.md) | `ghcr.io/zulhardy-lab/hpa-demo` |
 | **dreadnought** | A small browser game about commanding a starship, packaged as a container: a static site with a tiny Python server, tests in two languages and a locked-down pod | [apps/dreadnought](apps/dreadnought/README.md) | `ghcr.io/zulhardy-lab/dreadnought` |
-| **linux-quiz** | Linux troubleshooting from realistic incidents: type the command you'd run, earn XP, track progress. A Flask app with a PostgreSQL StatefulSet, migrations in an initContainer, and a locked-down pod | [apps/linux-quiz](apps/linux-quiz/README.md) | `ghcr.io/zulhardy-lab/linux-quiz` |
+| **linux-quiz** | Linux troubleshooting from realistic incidents: type the command you'd run, earn XP, track progress. A Flask app with a two-instance PostgreSQL database (CloudNativePG) that keeps running when a worker goes down, migrations in an initContainer, and a locked-down pod | [apps/linux-quiz](apps/linux-quiz/README.md) | `ghcr.io/zulhardy-lab/linux-quiz` |
 
 ## Words you'll see
 
@@ -173,7 +173,7 @@ The deploy accounts are only allowed to do certain things, so your files have to
 | `APP_NAME` anywhere | Swapped for the app's folder name, so a copied folder needs no renaming |
 | No `nodeSelector` / `nodeName` | UAT and PRD both run on both workers (k8s01 and k8s02); nothing pins an app to a node, and a node label that no longer exists would leave the pod Pending |
 | At least 2 replicas, spread across the workers (`topologySpreadConstraints` on `kubernetes.io/hostname`, `DoNotSchedule`, `nodeTaintsPolicy: Honor`) | Platform rule: losing or draining one worker must not take the app down. An app that can't (e.g. SQLite on a single volume, like `profile-page`) stays at 1 replica until it has a separate database |
-| Only these object types: Deployment, StatefulSet, Service, ConfigMap, PersistentVolumeClaim, Ingress, HorizontalPodAutoscaler, Job, and Secret (create only) | That's what the deploy accounts may create. A Secret can be created once (see `generated-secrets` below) but never read back, changed or deleted by the pipeline. Need something else? Propose it in the private-homelab repo |
+| Only these object types: Deployment, StatefulSet, Service, ConfigMap, PersistentVolumeClaim, Ingress, HorizontalPodAutoscaler, Job, Secret (create only), and CloudNativePG Cluster (within private-homelab's policy `homelab-app-postgres`, its `docs/POSTGRES.md`) | That's what the deploy accounts may create. A Secret can be created once (see `generated-secrets` below) but never read back, changed or deleted by the pipeline. Need something else? Propose it in the private-homelab repo |
 | Nothing gets deleted by the pipeline | Removing objects or a whole app is a manual step, on purpose |
 
 ## One-time setup of this repo

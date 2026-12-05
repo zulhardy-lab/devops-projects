@@ -47,10 +47,13 @@ spec:
             - name: DB_PASSWORD
               valueFrom:
                 secretKeyRef:
-                  name: linux-quiz-db
+                  # Created by CloudNativePG for the database's owner (k8s/10-db-cluster.yaml).
+                  name: APP_NAME-pg-app
                   key: password
+            # APP_NAME-pg-rw always points at the current primary, also after a failover. connect_timeout: a
+            # request during a failover fails after 5 s instead of hanging; pool_pre_ping drops dead connections.
             - name: DATABASE_URL
-              value: postgresql+psycopg://linuxquiz:$(DB_PASSWORD)@APP_NAME-db:5432/linuxquiz
+              value: postgresql+psycopg://linuxquiz:$(DB_PASSWORD)@APP_NAME-pg-rw:5432/linuxquiz?connect_timeout=5
             # Never fall back to the in-memory database here.
             - name: REQUIRE_DATABASE
               value: "true"

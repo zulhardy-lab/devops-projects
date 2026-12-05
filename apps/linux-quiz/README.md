@@ -66,23 +66,56 @@ add a second proxy without changing `ProxyFix` in `linux_quiz/__init__.py`.
 
 ## Kubernetes
 
-`k8s/` holds a PostgreSQL StatefulSet with its Service, and the app's Deployment, Service and Ingress.
-`scripts/deploy.sh` fills in the app name, image and ingress host.
+`k8s/` holds the PostgreSQL database (a CloudNativePG `Cluster`), and the app's Deployment, Service and Ingress.
+`scripts/deploy.sh` fills in the app name, image and ingress host, and waits for the database before the app.
 
 - **App:** 2 replicas spread across the workers, exactly as `apps/template`. An initContainer runs
   `flask --app wsgi ltq prepare`: it migrates the database and syncs the question files under a Postgres advisory
   lock, so two pods can start at once. A broken question file makes it fail before touching the database, so
   the old pods keep serving.
-- **Database:** `postgres:17` pinned by digest, **one replica** on a 5 Gi `local-path` volume. This is an exception
-  to the 2-replica rule, as with `profile-page`: one ReadWriteOnce volume can't be shared by a second pod. Data
-  survives restarts and deploys, and is lost only if the PVC or namespace is deleted or the node's disk fails.
-  There are no backups in v1.
-- **Locked down:** non-root, read-only root filesystem, all capabilities dropped, no service-account token.
+- **Database:** `linux-quiz-pg`, run by the CloudNativePG operator that private-homelab installs (its
+  `docs/POSTGRES.md`). **Two instances on different workers**, each with a 5 Gi `local-path` volume, with
+  synchronous replication. If a worker goes down, the app keeps working: losing the standby changes nothing, and
+  losing the primary makes the operator promote the standby and point `linux-quiz-pg-rw` at it (the app reconnects
+  on its next request). Design and options: `docs/superpowers/specs/2026-12-05-linux-quiz-db-ha-proposal.md`.
+  There are no backups yet: both copies are on the cluster's own disks.
+- **Database password:** CloudNativePG creates the Secret `linux-quiz-pg-app` (user `linuxquiz` and its password)
+  on the first deploy to each environment. The deploy accounts can't read it; the app reads it with
+  `secretKeyRef`. There is no database superuser reachable over the network.
+- **Locked down:** the app runs non-root, with a read-only root filesystem, all capabilities dropped and no
+  service-account token. The database pods are run by the operator, which gives them a token limited to their own
+  Cluster's objects (the instance manager needs it).
 
-- **Database password:** the Secret `linux-quiz-db` (key `password`), listed in `generated-secrets`.
-  `scripts/deploy.sh` creates it with a random value on the first deploy to each environment and never replaces it
-  (the deploy accounts may create Secrets but can't read, change or delete them). Postgres and the app read it with
-  `secretKeyRef`. To change the password you'd have to change it in PostgreSQL too, so it's a manual job.
+### Moving from the single-pod database (once per environment, platform admin)
+
+Before this change the database was the StatefulSet `linux-quiz-db` (one pod, one volume). The first deploy with
+`10-db-cluster.yaml` creates the new database next to it and moves the app over; the old one keeps running,
+unused, because the deploy accounts can't delete anything. With an admin kubeconfig, per environment
+(`ns=linux-quiz-uat` or `ns=linux-quiz-prd`):
+
+1. **Only if the old database holds data worth keeping** (PRD with real learners): stop the app, copy the data
+   across, start it again.
+
+   ```bash
+   kubectl -n "$ns" scale deployment linux-quiz --replicas=0
+   primary="$(kubectl -n "$ns" get cluster linux-quiz-pg -o jsonpath='{.status.currentPrimary}')"
+   kubectl -n "$ns" exec linux-quiz-db-0 -- pg_dump -U linuxquiz -Fc linuxquiz      | kubectl -n "$ns" exec -i "$primary" -c postgres --          pg_restore -d linuxquiz --clean --if-exists --no-owner --role=linuxquiz
+   kubectl -n "$ns" scale deployment linux-quiz --replicas=2
+   ```
+
+   Otherwise skip it: the new database starts empty and the app fills in the questions. Guests from before get a
+   new guest account (their cookie no longer matches).
+2. **Remove the old database** (this deletes its data):
+
+   ```bash
+   kubectl -n "$ns" delete statefulset linux-quiz-db
+   kubectl -n "$ns" delete service linux-quiz-db
+   kubectl -n "$ns" delete pvc data-linux-quiz-db-0
+   kubectl -n "$ns" delete secret linux-quiz-db
+   ```
+
+   Do this soon: while the old StatefulSet exists, `deploy.sh` still waits for it, and a deploy fails if its
+   worker is down.
 
 ## Writing questions
 

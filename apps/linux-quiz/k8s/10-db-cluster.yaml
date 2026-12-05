@@ -1,0 +1,47 @@
+# PostgreSQL for the app, run by the CloudNativePG operator (private-homelab, docs/POSTGRES.md). Two instances on
+# different workers: if a worker goes down, the app keeps its database (docs/superpowers/specs/
+# 2026-12-05-linux-quiz-db-ha-proposal.md).
+#
+# - Each instance has its own local-path volume on its worker; the operator streams every write to the standby.
+# - Synchronous replication, "any 1": a committed write is on both workers while both are up. dataDurability
+#   "preferred": when only one is left, writes go on (otherwise every answer would wait for the lost worker).
+# - Losing the primary's worker: the operator promotes the standby and points APP_NAME-pg-rw at it; the app's next
+#   connection goes there. When the worker returns, its instance rejoins as a standby.
+# - The operator creates the Secret APP_NAME-pg-app (the app user linuxquiz and its password). The deploy accounts
+#   can't read it; the app reads it with secretKeyRef.
+# - What this file may set is limited by private-homelab's admission policy homelab-app-postgres (no superuser
+#   access, no SQL run as superuser, no data copied in or out); tests/test_manifests.py checks the same rules.
+# - No backups yet (refused by the platform until there is object storage to back up to).
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: APP_NAME-pg
+spec:
+  instances: 2
+  # CloudNativePG's PostgreSQL 17 image, "minimal" (no backup tools: backups are not allowed yet), pinned by digest
+  # (multi-arch index), looked up 2026-12-05.
+  imageName: ghcr.io/cloudnative-pg/postgresql:17.12-minimal-trixie@sha256:3bc61863eb51b3387a158060569d2512f75fbec6cf306ae8806b6bb9aeb8478c
+  enableSuperuserAccess: false
+  bootstrap:
+    initdb:
+      database: linuxquiz
+      owner: linuxquiz
+  postgresql:
+    synchronous:
+      method: any
+      number: 1
+      dataDurability: preferred
+  affinity:
+    enablePodAntiAffinity: true
+    podAntiAffinityType: required
+    topologyKey: kubernetes.io/hostname
+  storage:
+    storageClass: local-path
+    size: 5Gi
+  resources:
+    requests:
+      cpu: 50m
+      memory: 128Mi
+    limits:
+      cpu: 500m
+      memory: 512Mi
