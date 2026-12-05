@@ -1,0 +1,7 @@
+# Plausible answers that must NOT be accepted, per question slug (3 to 6 each).
+processes-runaway-backup:
+  - pkill rsync
+  - kill rsync
+  - ps aux
+  - top
+  - pgrep backup

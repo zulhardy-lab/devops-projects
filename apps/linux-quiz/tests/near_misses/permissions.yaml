@@ -1,0 +1,7 @@
+# Plausible answers that must NOT be accepted, per question slug (3 to 6 each).
+permissions-script-denied:
+  - chmod +x run.sh
+  - ls
+  - ls -a
+  - whoami
+  - cat run.sh

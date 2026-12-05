@@ -1,0 +1,7 @@
+# Plausible answers that must NOT be accepted, per question slug (3 to 6 each).
+packages-installed-version:
+  - nginx -v
+  - apt show nginx
+  - rpm -q nginx
+  - apt install nginx
+  - which nginx

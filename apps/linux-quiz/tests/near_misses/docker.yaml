@@ -1,0 +1,7 @@
+# Plausible answers that must NOT be accepted, per question slug (3 to 6 each).
+docker-container-exits:
+  - docker ps -a
+  - docker inspect billing-api
+  - docker restart billing-api
+  - docker logs
+  - docker logs payments-api

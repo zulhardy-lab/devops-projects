@@ -1,9 +1,10 @@
 """What to play next, the learning path and the daily challenge (plan Task 9)."""
+from collections import Counter
 from datetime import date
 
 from helpers import give_progress, make_user, sync_real_content
 from linux_quiz.extensions import db
-from linux_quiz.models import DailyChallenge, Question
+from linux_quiz.models import Category, DailyChallenge, Question
 from linux_quiz.services import recommendations
 
 
@@ -59,7 +60,8 @@ def test_learning_path(app):
         path = recommendations.learning_path(user, n=3)
         assert [step.category.slug for step in path] == ["logs", "services", "processes"]
         assert path[0].failed_to_retry == 1
-        assert path[0].remaining_by_difficulty == {"beginner": 1}
+        logs = db.session.query(Question).join(Category).filter(Category.slug == "logs").all()
+        assert path[0].remaining_by_difficulty == dict(Counter(q.difficulty for q in logs))
         assert path[1].failed_to_retry == 0
 
 

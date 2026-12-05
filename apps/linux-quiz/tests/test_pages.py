@@ -3,7 +3,7 @@ import pytest
 
 from helpers import give_progress, make_user, sync_real_content
 from linux_quiz.extensions import db
-from linux_quiz.models import Question, User, UserStats
+from linux_quiz.models import Category, Question, User, UserStats
 from linux_quiz.services.identity import COOKIE_NAME
 
 TOKEN = "t" * 43
@@ -11,8 +11,11 @@ TOKEN = "t" * 43
 
 @pytest.fixture
 def content(app):
+    """Load the real questions; returns the slug a new visitor is recommended first."""
     with app.app_context():
         sync_real_content()
+        return (db.session.query(Question.slug).join(Category).filter(Question.difficulty == "beginner")
+                .order_by(Category.sort_order, Question.slug).first()[0])
 
 
 def signed_in(client, app, score=0, solved=0):
@@ -43,8 +46,8 @@ def test_dashboard_shows_rank_and_next(app, client, content):
 
 def test_dashboard_recommends_for_new_visitor(client, content):
     html = client.get("/").get_data(as_text=True)
-    assert "/play/logs-silent-worker?mode=study" in html
-    assert "/play/logs-silent-worker?mode=incident" in html
+    assert f"/play/{content}?mode=study" in html
+    assert f"/play/{content}?mode=incident" in html
     assert "Daily challenge" in html
     assert "+50 XP" not in html  # the spec defines no daily bonus
 
@@ -84,7 +87,7 @@ def test_progress_page(app, client, content):
 def test_mode_links_redirect_to_recommendation(client, content, mode):
     response = client.get(f"/{mode}")
     assert response.status_code == 302
-    assert response.headers["Location"].endswith(f"/play/logs-silent-worker?mode={mode}")
+    assert response.headers["Location"].endswith(f"/play/{content}?mode={mode}")
 
 
 def test_mode_link_when_everything_solved(app, client, content):

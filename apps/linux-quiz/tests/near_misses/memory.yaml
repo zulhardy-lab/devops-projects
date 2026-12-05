@@ -1,0 +1,7 @@
+# Plausible answers that must NOT be accepted, per question slug (3 to 6 each).
+memory-slow-website:
+  - df -h
+  - iostat
+  - free -x
+  - uptime
+  - cat /proc/cpuinfo

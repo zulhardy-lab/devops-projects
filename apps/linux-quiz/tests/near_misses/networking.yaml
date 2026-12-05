@@ -1,0 +1,7 @@
+# Plausible answers that must NOT be accepted, per question slug (3 to 6 each).
+networking-connection-refused:
+  - curl localhost:8080
+  - ping svc-05
+  - ip addr
+  - ss -tn
+  - netstat -an

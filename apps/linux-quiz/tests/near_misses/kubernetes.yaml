@@ -1,0 +1,7 @@
+# Plausible answers that must NOT be accepted, per question slug (3 to 6 each).
+kubernetes-pod-pending:
+  - kubectl get pods
+  - kubectl describe pod report-generator-5c8d7b9f4-tq2lm
+  - kubectl logs report-generator-5c8d7b9f4-tq2lm -n analytics
+  - kubectl get nodes
+  - kubectl delete pod report-generator-5c8d7b9f4-tq2lm -n analytics

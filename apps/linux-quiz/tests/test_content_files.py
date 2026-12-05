@@ -41,3 +41,34 @@ def test_breakdown_not_exceeded():
     counts = Counter((q.category, q.difficulty) for q in CONTENT.questions)
     for (category, difficulty), count in counts.items():
         assert count <= TARGET_BREAKDOWN[category][difficulty], (category, difficulty, count)
+
+
+NEAR_MISS_DIR = Path(__file__).resolve().parent / "near_misses"
+
+
+def _near_misses() -> dict[str, list[str]]:
+    import yaml
+
+    merged: dict[str, list[str]] = {}
+    for path in sorted(NEAR_MISS_DIR.glob("*.yaml")):
+        for slug, answers in (yaml.safe_load(path.read_text(encoding="utf-8")) or {}).items():
+            assert slug not in merged, f"{slug} listed twice in near_misses/"
+            merged[slug] = answers
+    return merged
+
+
+NEAR_MISSES = _near_misses()
+
+
+def test_every_question_has_near_misses():
+    slugs = {q.slug for q in CONTENT.questions}
+    assert set(NEAR_MISSES) == slugs, {"missing": slugs - set(NEAR_MISSES), "unknown": set(NEAR_MISSES) - slugs}
+    for slug, answers in NEAR_MISSES.items():
+        assert 3 <= len(answers) <= 6, slug
+
+
+@pytest.mark.parametrize("spec", CONTENT.questions, ids=lambda q: q.slug)
+def test_near_misses_rejected(spec):
+    answers = spec.answer_specs()
+    for typed in NEAR_MISSES.get(spec.slug, []):
+        assert match(typed, answers, ALIASES).matched is None, f"{spec.slug} accepts near miss {typed!r}"

@@ -1,0 +1,7 @@
+# Plausible answers that must NOT be accepted, per question slug (3 to 6 each).
+disk-no-space-left:
+  - du -sh /*
+  - free -h
+  - lsblk
+  - ncdu /
+  - fdisk -l
