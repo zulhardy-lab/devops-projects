@@ -160,7 +160,7 @@ def upgrade():
     sa.Column('matched_answer_id', sa.Integer(), nullable=True),
     sa.Column('created_at', sa.DateTime(timezone=True), nullable=False),
     sa.ForeignKeyConstraint(['attempt_id'], ['attempts.id'], ),
-    sa.ForeignKeyConstraint(['matched_answer_id'], ['accepted_answers.id'], ),
+    sa.ForeignKeyConstraint(['matched_answer_id'], ['accepted_answers.id'], ondelete='SET NULL'),
     sa.PrimaryKeyConstraint('id')
     )
     with op.batch_alter_table('submissions', schema=None) as batch_op:

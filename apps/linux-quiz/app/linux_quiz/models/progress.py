@@ -47,7 +47,8 @@ class Submission(db.Model):
     raw: Mapped[str] = mapped_column(String(200), nullable=False)
     normalized: Mapped[str] = mapped_column(String(400), nullable=False)
     is_correct: Mapped[bool] = mapped_column(Boolean, nullable=False)
-    matched_answer_id: Mapped[int | None] = mapped_column(ForeignKey("accepted_answers.id"))
+    # SET NULL: an accepted answer removed from the content must not block the sync (spec section 8.3).
+    matched_answer_id: Mapped[int | None] = mapped_column(ForeignKey("accepted_answers.id", ondelete="SET NULL"))
     created_at: Mapped[datetime] = mapped_column(TZ, nullable=False, default=utcnow)
 
 

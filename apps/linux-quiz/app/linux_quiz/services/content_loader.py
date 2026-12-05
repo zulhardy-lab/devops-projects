@@ -307,8 +307,15 @@ def _apply(row: Question, spec: QuestionSpec, category: Category, digest: str) -
     row.content_hash = digest
     row.is_active = True
     row.updated_at = utcnow()
-    row.answers = [AcceptedAnswer(kind=a.kind, value=a.value, display=a.display, sort_order=i)
-                   for i, a in enumerate(spec.accepted)]
+    # Keep the row of every answer that is still accepted, so its id (which submissions point at) survives
+    # an edit; removed answers are deleted and their submissions unlinked (ON DELETE SET NULL).
+    kept = {(a.kind, a.value): a for a in row.answers}
+    answers = []
+    for i, entry in enumerate(spec.accepted):
+        answer = kept.pop((entry.kind, entry.value), None) or AcceptedAnswer(kind=entry.kind, value=entry.value)
+        answer.display, answer.sort_order = entry.display, i
+        answers.append(answer)
+    row.answers = answers
 
 
 def sync(content: ContentSet) -> SyncReport:
