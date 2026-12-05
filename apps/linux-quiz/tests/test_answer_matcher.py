@@ -170,3 +170,14 @@ def test_prompt_or_sudo_alone_is_empty(raw):
 
 def test_sudo_prefix_needs_a_word_boundary():
     assert normalize("sudoku -h") == "sudoku -h"
+
+
+@pytest.mark.parametrize(("raw", "expected"), [
+    ("sudo -l", "sudo -l"),
+    ("$ sudo --list", "sudo --list"),
+    ("sudo -u postgres psql", "sudo -u postgres psql"),
+    ("sudo sudo -l", "sudo -l"),
+])
+def test_sudo_followed_by_its_own_option_is_kept(raw, expected):
+    # "sudo -l" is a sudo command, not a prefix: stripping it would leave "-l".
+    assert normalize(raw) == expected

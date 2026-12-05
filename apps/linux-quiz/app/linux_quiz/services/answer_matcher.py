@@ -17,7 +17,8 @@ _CONTROL_CHARS = re.compile(r"[\x00-\x08\x0a-\x1f\x7f-\x9f]")
 _QUOTE_MAP = str.maketrans({"’": "'", "‘": "'", "“": '"', "”": '"', "\r": " ", "\n": " "})
 _WHITESPACE = re.compile(r"\s+")
 # A prompt or `sudo` followed by a space or the end: "$", "sudo" and "$ sudo" alone normalise to empty.
-_LEADING_PROMPT_AND_SUDO = re.compile(r"^(?:[$#](?: |$))?(?:sudo(?: |$))*")
+# A `sudo` followed by one of its own options ("sudo -l", "sudo -u x cmd") is the command itself and stays.
+_LEADING_PROMPT_AND_SUDO = re.compile(r"^(?:[$#](?: |$))?(?:sudo(?: (?!-)|$))*")
 
 
 class AnswerTooLong(ValueError):
