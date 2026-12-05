@@ -2,7 +2,8 @@
 import logging
 import os
 
-from flask import Flask, current_app
+from flask import Flask, Request
+from flask.sessions import SecureCookieSessionInterface
 from sqlalchemy.pool import StaticPool
 from werkzeug.middleware.proxy_fix import ProxyFix
 
@@ -48,7 +49,7 @@ def create_app(config_name: str | None = None) -> Flask:
     app.context_processor(lambda: {"shell": shell_info()})
 
     app.config["SECRET_KEY"] = app.config["SECRET_KEY_FROM_ENV"]
-    app.before_request(_ensure_secret_key)
+    app.session_interface = _KeyLoadingSessionInterface()
 
     if app.config["LTQ_EPHEMERAL_DB"]:
         with app.app_context():
@@ -57,13 +58,23 @@ def create_app(config_name: str | None = None) -> Flask:
     return app
 
 
-def _ensure_secret_key() -> None:
-    """Without SECRET_KEY in the environment, every pod uses the key stored in the database. Loaded on the
-    first request rather than at start-up, because `flask ltq prepare` runs before the tables exist."""
-    if not current_app.config.get("SECRET_KEY"):
-        from linux_quiz.services.app_settings import get_or_create_secret_key
+_NO_SESSION_PATHS = ("/healthz", "/readyz")
 
-        current_app.config["SECRET_KEY"] = get_or_create_secret_key()
+
+class _KeyLoadingSessionInterface(SecureCookieSessionInterface):
+    """Without SECRET_KEY in the environment, every pod uses the key stored in the database. It is loaded
+    when a worker opens its first session, not at start-up (`flask ltq prepare` imports the app before the
+    tables exist) and not in a before_request hook (Flask opens the session before those run, so a worker's
+    first page or POST would fail). Health probes and static files open no session and never touch it."""
+
+    def open_session(self, app: Flask, request: Request):
+        if request.path in _NO_SESSION_PATHS or request.path.startswith(app.static_url_path + "/"):
+            return None
+        if not app.config.get("SECRET_KEY"):
+            from linux_quiz.services.app_settings import get_or_create_secret_key
+
+            app.config["SECRET_KEY"] = get_or_create_secret_key()
+        return super().open_session(app, request)
 
 
 def _configure_database(app: Flask) -> None:
