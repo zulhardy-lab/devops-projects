@@ -1,0 +1,56 @@
+slug: processes-pkill-by-cmdline
+title: Stop only the report workers
+category: processes
+difficulty: intermediate
+severity: SEV-3
+environment:
+  host: shop-worker-02
+  os: Ubuntu 24.04
+  role: Celery worker host for the web shop
+  queues: reports (4 workers), emails (4 workers)
+  last change: a broken report template was deployed at 11:00
+incident: |
+  Since a report template was deployed at 11:00, the report workers on `shop-worker-02` produce corrupt
+  PDFs and fill the shared upload bucket. The order-confirmation emails go through workers on the same
+  host and must keep running. Both kinds are started by hand by the release script, not by systemd, and
+  look like this:
+
+  ```
+  $ pgrep -a celery
+  2101 /opt/shop/venv/bin/python /opt/shop/venv/bin/celery -A shop worker -Q reports -n reports@%h
+  2102 /opt/shop/venv/bin/python /opt/shop/venv/bin/celery -A shop worker -Q reports -n reports@%h
+  2240 /opt/shop/venv/bin/python /opt/shop/venv/bin/celery -A shop worker -Q emails -n emails@%h
+  2241 /opt/shop/venv/bin/python /opt/shop/venv/bin/celery -A shop worker -Q emails -n emails@%h
+  ...
+  ```
+
+  The process name of every one of them is `celery`; only the command line tells them apart. You checked
+  that `pgrep -af 'Q reports'` lists exactly the report workers and nothing else.
+prompt: What one command sends SIGTERM to all the report workers, and only to them?
+accepted:
+  - exact: pkill -f 'q reports'
+  - regex: '^pkill(?=.* (?:-e?f|-fe|--full) )(?: (?:-e?f|-fe|--full|-e|-15|-term|-sigterm|--signal[= ]?(?:15|term|sigterm)))+ (?:"[^"]*reports[^"]*"|''[^'']*reports[^'']*''|(?![-"''])\S*reports\S*)$'
+    display: pkill -f "worker -Q reports"
+hints:
+  - Matching by process name will not work here, because all the workers have the same name.
+  - The process-grep family can match against the full command line instead of just the name, and its sibling sends a signal instead of listing.
+  - Use the signal-sending sibling of pgrep with the "full command line" option and the same pattern you previewed.
+explanation: |
+  `pkill -f 'Q reports'` sends SIGTERM (the default signal) to every process whose **full command line**
+  matches the pattern. Without `-f`, `pkill` and `pgrep` match only the process name (`comm`, at most 15
+  characters), which is `celery` for all eight workers: `pkill celery` would stop the emails too, and
+  `pkill reports` would match nothing at all.
+
+  What to look for:
+
+  - `pkill -e -f 'Q reports'` echoes each process it signalled, which is a good habit.
+  - SIGTERM gives Celery a warm shutdown: each worker finishes its current task and exits. Check with
+    `pgrep -af 'Q reports'` until the list is empty; only then consider `-9` for stragglers.
+
+  Always preview a pattern with `pgrep -af` first, exactly as here: a short pattern like `-f reports` would
+  also hit, for example, someone's `tail -f /var/log/reports.log`. Then roll back the template before you
+  start the report workers again.
+follow_up:
+  - pgrep and pkill matching - name versus full command line
+  - Celery warm and cold shutdown
+  - Why to preview a pkill pattern with pgrep -a

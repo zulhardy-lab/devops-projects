@@ -1,0 +1,61 @@
+slug: processes-hung-export-strace
+title: The invoice export has been stuck for two hours
+category: processes
+difficulty: intermediate
+severity: SEV-2
+environment:
+  host: inv-batch-01
+  os: Ubuntu 24.04
+  role: invoicing batch host
+  job: invoice-export from cron at 02:00 (normally 10 minutes)
+  last change: SFTP endpoint of the print partner changed last week
+incident: |
+  The invoice export on `inv-batch-01` runs from cron at 02:00 and normally takes ten minutes. At 04:10
+  it is still running, and the print partner has received nothing. The last line in its log is from 02:03:
+
+  ```
+  2026-12-05 02:03:11 INFO uploading batch 14/14 to sftp.print-partner.example
+  ```
+
+  ```
+  $ ps -o pid,stat,etime,%cpu,cmd -p 3307
+      PID STAT     ELAPSED %CPU CMD
+     3307 S       02:07:49  0.0 /usr/bin/python3 /opt/invoicing/export.py --upload
+  ```
+
+  It uses no CPU, it is not a zombie and it is not in disk sleep; it is waiting for something. Killing it
+  and starting again would only hang again unless you know what it is waiting for.
+prompt: What command attaches to PID 3307 and shows you the system call it is blocked in right now?
+accepted:
+  - exact: strace -p 3307
+  - regex: '^strace(?: (?:-[ftvy]+|-s ?\d+|-e ?\S+|-o ?\S+))* (?:-[ftvy]*p ?3307|--attach[= ]3307)(?: (?:-[ftvy]+|-s ?\d+|-e ?\S+|-o ?\S+))*$'
+    display: strace -f -tt -p 3307
+hints:
+  - A sleeping process is almost always inside a system call, for example waiting to read from a socket.
+  - There is a tracer that can attach to an already running process and print each system call as it happens, including the one it is currently stuck in.
+  - Run the system call tracer with the option that attaches to an existing PID.
+explanation: |
+  `strace -p 3307` attaches to the running process (no restart needed) and prints its system calls. For a
+  hung process, the first line is usually the call it is blocked in, left unfinished:
+
+  ```
+  read(5,
+  ```
+
+  or `connect(5, {sa_family=AF_INET, sin_port=htons(22), sin_addr=inet_addr("203.0.113.40")}, 16`.
+
+  What to look for:
+
+  - **Which call**: `read`/`recvfrom` on a socket means it is waiting for the other side; `connect` means
+    it cannot reach it; `futex` means it waits on another thread (try `strace -f`); `flock`/`fcntl` means a
+    lock held by someone else.
+  - **Which file descriptor**: map the fd number to a file or connection with `ls -l /proc/3307/fd/5` or
+    `lsof -p 3307`. Add `-y` to have strace show it directly.
+
+  Here the likely story is the new SFTP endpoint: a `read` on the socket to the partner that never returns
+  because the script sets no timeout. Detach with Ctrl+C (the process keeps running), then report the
+  endpoint issue, add a timeout to the upload, and stop the stuck run with `kill 3307`.
+follow_up:
+  - Reading strace output
+  - Mapping file descriptors with /proc/<pid>/fd and lsof
+  - Why network calls need timeouts

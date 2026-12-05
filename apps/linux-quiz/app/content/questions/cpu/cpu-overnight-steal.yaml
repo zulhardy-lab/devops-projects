@@ -1,0 +1,49 @@
+slug: cpu-overnight-steal
+title: The nightly ETL took four times as long
+category: cpu
+difficulty: intermediate
+severity: SEV-3
+environment:
+  host: etl-05
+  os: RHEL 9
+  cpus: 8 vCPUs (cloud VM)
+  role: nightly ETL into the data warehouse
+  monitoring: sysstat collecting every 10 minutes
+  last change: none in two weeks
+incident: |
+  The nightly ETL on `etl-05` normally runs from 01:00 to about 01:40. Last night it ran until 03:40,
+  and the morning reports were late. Nothing changed: same code, same data volume (checked), and the ETL
+  log only shows every step taking longer, not failing or retrying.
+
+  It is now 08:30 and the host is idle; `top` and `vmstat` show nothing interesting because the problem is
+  over. The VM is on a shared cloud host. The sysstat package is installed and has been recording system
+  activity every ten minutes since the VM was built.
+prompt: >-
+  What command shows last night's CPU breakdown (user, system, iowait, steal, idle) from the data that
+  sysstat already recorded?
+accepted:
+  - regex: '^sar(?: (?:-u(?: all)?|-s ?\d{1,2}:\d{2}(?::\d{2})?|-e ?\d{1,2}:\d{2}(?::\d{2})?|-f ?/var/log/sa/sa\d{1,2}|-i ?\d+))*$'
+    display: sar -u -s 01:00:00 -e 04:00:00
+hints:
+  - Live tools cannot show you the past; you need the history that sysstat has been writing to disk.
+  - sysstat has a reporting command that reads those daily files, and by default it reports CPU utilisation.
+  - Run that command, optionally with its CPU option and a start and end time around the ETL window.
+explanation: |
+  `sar` reads today's sysstat file (`/var/log/sa/saDD` on RHEL, `/var/log/sysstat/` on Ubuntu) and with
+  `-u`, which is the default, prints `%user %nice %system %iowait %steal %idle` for every ten-minute sample.
+  `-s` and `-e` limit the output to a time window; `-f /var/log/sa/sa04` reads another day.
+
+  What to look for between 01:00 and 03:40:
+
+  - **High `%steal`** (say 30–60%) with low `%idle`: the hypervisor gave your vCPUs to other tenants. Your
+    VM was runnable but not running, so every step took longer. That matches "same work, slower".
+  - **High `%iowait`**: the ETL was waiting on storage instead; check `sar -d` for that window.
+  - **High `%user` well above other nights**: the job did more work than usual after all.
+
+  Steal is outside your VM; nothing inside it can fix it. Compare with previous nights (`sar -f`), then
+  raise it with the cloud provider, and consider a dedicated or non-burstable instance type, or moving the
+  job's schedule away from busy hours on the shared host.
+follow_up:
+  - CPU steal time on virtual machines
+  - Reading older days with sar -f
+  - sar -q and sar -d for load and disk history

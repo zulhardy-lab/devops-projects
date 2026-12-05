@@ -1,0 +1,51 @@
+slug: cpu-renice-batch-job
+title: The invoice export is starving the order desk
+category: cpu
+difficulty: beginner
+severity: SEV-3
+environment:
+  host: erp-app-02
+  os: RHEL 9
+  cpus: 4
+  role: order-entry app and nightly invoice export
+  last change: export cron moved from 02:00 to 09:00 by mistake
+incident: |
+  At 09:05 the sales desk reports that the order-entry screens on `erp-app-02` take five seconds to save.
+  `top` shows the invoice PDF export, `pdfgen` with PID **48213**, using about 390% CPU on the four
+  cores. Someone edited the cron entry yesterday and the export, which normally runs at 02:00, started at
+  09:00 instead.
+
+  Finance needs today's invoices before noon, so killing or pausing the job is not an option. The export
+  only needs CPU; it barely touches the disk. You are root.
+prompt: >-
+  What command makes PID 48213 yield the CPU to the order-entry app, without stopping or restarting the
+  export?
+accepted:
+  - regex: '^renice (?:(?:-n ?|--priority[= ])\+?(?:[1-9]|1\d)|\+?(?:[1-9]|1\d))(?: -p)? 48213$'
+    display: renice -n 10 -p 48213
+  - regex: '^renice -p 48213 (?:-n ?|--priority[= ])\+?(?:[1-9]|1\d)$'
+    display: renice -p 48213 -n 10
+hints:
+  - Every process has a scheduling priority, and a running process's priority can be changed in place.
+  - The value that controls it is called niceness; a higher number means the process is nicer to others.
+  - Use the command that changes the niceness of an existing process and give it a positive value and the PID.
+explanation: |
+  `renice -n 10 -p 48213` raises the export's niceness from 0 to 10. The scheduler then gives it a much
+  smaller share of CPU whenever something with a normal priority wants to run, but still lets it use every
+  idle cycle. The order desk gets its CPU back at once, and the export finishes, only somewhat later.
+
+  Things to know:
+
+  - Niceness goes from -20 (greediest) to 19 (nicest). A **negative** value would make the problem worse,
+    and only root may lower a niceness.
+  - `nice` starts a **new** command with a niceness; it cannot change a process that is already running.
+  - Child processes keep the niceness they had when they were started. If `pdfgen` keeps spawning workers,
+    renice them too (`renice -n 10 -g <pgid>`, or by user with `-u`).
+  - Niceness only covers CPU. A job that hammers the disk needs `ionice` as well.
+
+  Check the result in the `NI` column of `top`. Then fix the cron entry, and consider running the export
+  with `nice -n 10` in the job itself or under a systemd unit with a lower `CPUWeight=`.
+follow_up:
+  - Nice values and CPU shares under the CFS scheduler
+  - nice versus renice
+  - CPUWeight= for systemd services

@@ -1,0 +1,54 @@
+slug: cpu-load-vs-cores
+title: Is a load average of 7.9 a problem?
+category: cpu
+difficulty: beginner
+severity: SEV-4
+environment:
+  host: ci-runner-03
+  os: Ubuntu 24.04
+  role: CI build runner (cloud VM)
+  last change: moved to a new instance type by the cloud team last week
+incident: |
+  A new teammate pings you in a panic: the dashboard for `ci-runner-03` shows a load average of
+  **7.9** and they want to page the on-call engineer. Builds are finishing in their usual time and nobody
+  has complained. `uptime` on the host confirms it:
+
+  ```
+  10:42:17 up 6 days,  3:05,  1 user,  load average: 7.91, 7.64, 7.12
+  ```
+
+  Last week the cloud team moved the runner to a new instance type, and nobody remembers how many vCPUs
+  it has now. A load average means nothing until you know what to compare it with.
+prompt: What one command tells you how many CPUs this host has, so you can judge whether a load of 7.9 is high?
+accepted:
+  - exact: nproc
+  - exact: nproc --all
+  - exact: lscpu
+  - exact: getconf _nprocessors_onln
+  - regex: '^lscpu ?\| ?grep(?: -i)? ["'']?\^?cpu\(s\):?["'']?$'
+    display: lscpu | grep -i '^cpu(s)'
+  - regex: '^grep -c ["'']?\^?processor["'']? /proc/cpuinfo$'
+    display: grep -c ^processor /proc/cpuinfo
+hints:
+  - The load average is a count of tasks that want to run; it only makes sense next to the number of CPUs that can run them.
+  - There is a tiny coreutils command whose whole job is to print the number of processing units available.
+  - Its name is a short form of "number of processors".
+explanation: |
+  `nproc` prints the number of CPUs the current process may use (`nproc --all` counts every installed one).
+  `lscpu` shows the same in its `CPU(s):` line, together with sockets, cores per socket and threads per core.
+
+  How to read the load against it:
+
+  - Load roughly **equal to the CPU count** (7.9 on 8 vCPUs): the machine is fully used but work is not
+    queuing. For a build runner, that is the machine doing its job.
+  - Load **well above** the CPU count (7.9 on 2 vCPUs): tasks are waiting for a CPU, and latency suffers.
+  - On Linux the load also counts tasks in uninterruptible sleep (usually waiting on disk or NFS), so a high
+    load with idle CPUs points at I/O, not CPU.
+
+  The three numbers are 1-, 5- and 15-minute averages: 7.91, 7.64, 7.12 means load is slowly rising. If the
+  count turns out to be small, look at what is running with `top`, and at whether the new instance type
+  simply has fewer vCPUs than the old one.
+follow_up:
+  - Why Linux load average includes tasks waiting on I/O
+  - Reading the 1, 5 and 15 minute load averages
+  - Physical cores versus hyper-threads in lscpu

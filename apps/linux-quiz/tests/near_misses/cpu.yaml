@@ -5,3 +5,44 @@ cpu-api-pegged:
   - free -h
   - top -h
   - ps aux
+cpu-load-vs-cores:
+  - uptime
+  - cat /proc/loadavg
+  - w
+  - top
+  - free -h
+cpu-renice-batch-job:
+  - kill 48213
+  - nice -n 10 48213
+  - renice -10 -p 48213
+  - renice -n -5 -p 48213
+  - kill -stop 48213
+  - ionice -c3 -p 48213
+cpu-single-core-saturated:
+  - mpstat
+  - mpstat 1
+  - mpstat -p all
+  - sar -u 1
+  - mpstat -p 0 1
+  - uptime
+cpu-overnight-steal:
+  - sar -r
+  - sar -q
+  - sar -d
+  - vmstat 1
+  - mpstat 1
+  - top
+cpu-intermittent-spikes:
+  - pidstat
+  - pidstat -u
+  - ps aux --sort=-%cpu
+  - top -b -n 1
+  - mpstat 1
+  - sar -u 1
+cpu-cgroup-throttled:
+  - cat /sys/fs/cgroup/system.slice/ledger-api.service/cpu.max
+  - systemctl show ledger-api -p cpuquotapersecusec
+  - systemd-cgtop
+  - cat /sys/fs/cgroup/cpu.stat
+  - cat /sys/fs/cgroup/cpu,cpuacct/system.slice/ledger-api.service/cpu.stat
+  - systemctl status ledger-api

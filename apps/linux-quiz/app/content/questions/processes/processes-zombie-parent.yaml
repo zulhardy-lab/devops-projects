@@ -1,0 +1,55 @@
+slug: processes-zombie-parent
+title: Defunct processes piling up on the mail relay
+category: processes
+difficulty: beginner
+severity: SEV-4
+environment:
+  host: relay-01
+  os: Ubuntu 24.04
+  role: outbound mail relay with a custom spam-filter hook
+  last change: filter hook upgraded two days ago
+incident: |
+  Monitoring on `relay-01` warns that the number of processes keeps growing. Mail still flows. A quick
+  look shows hundreds of entries like this one, and the count goes up by a few every minute:
+
+  ```
+  $ ps aux | grep defunct | head -n 3
+  filter    5512  0.0  0.0      0     0 ?        Z    09:14   0:00 [clamscan] <defunct>
+  filter    5518  0.0  0.0      0     0 ?        Z    09:14   0:00 [clamscan] <defunct>
+  filter    5531  0.0  0.0      0     0 ?        Z    09:15   0:00 [clamscan] <defunct>
+  ```
+
+  A colleague already ran `kill -9 5512`; it returned no error, but 5512 is still listed.
+prompt: What do you run to find the parent process ID of the zombie 5512?
+accepted:
+  - exact: ps -o ppid= -p 5512
+  - exact: ps -o ppid -p 5512
+  - regex: '^ps(?=.*(?:ppid|(?:^| )-[a-z]*[fl]))(?=.*(?: -[fl]*p ?| --pid[= ]| )5512(?: |$))(?: (?:-o ?\S+|--format[= ]\S+|-[fl]*p ?5512|--pid[= ]5512|5512|-[fl]+))+$'
+    display: ps -o pid,ppid,stat,cmd -p 5512
+  - regex: '^pstree(?=.* -[aplun]*s)(?: -[aplusn]+)+ 5512$'
+    display: pstree -p -s 5512
+  - regex: '^(?:grep -i ppid /proc/5512/status|cat /proc/5512/status(?: ?\| ?grep -i ppid)?)$'
+    display: grep -i ppid /proc/5512/status
+hints:
+  - A zombie has already exited; it cannot be killed again. Only its parent can make the entry go away by reading its exit status.
+  - So the question is who the parent is. The process table records a "parent process ID" for every process.
+  - Ask ps to output only the PPID column for that one PID, or show its ancestors with pstree.
+explanation: |
+  `ps -o ppid= -p 5512` prints just the parent PID of 5512 (the `=` removes the header). A zombie
+  (`Z`, `<defunct>`) is a process that has exited but whose parent has not yet called `wait()` to collect
+  its exit status. It uses no memory or CPU, only a process-table slot. Signals, including `kill -9`, do
+  nothing to it because it is already dead.
+
+  What to look for:
+
+  - The PPID, then `ps -fp <ppid>` to see what it is: here most likely the filter hook upgraded two days
+    ago, which starts `clamscan` but never reaps it.
+  - Whether all zombies share that parent: `ps -eo ppid=,stat= | awk '$2 ~ /^Z/ {print $1}' | sort | uniq -c`.
+
+  Fix it at the parent: restart it gracefully (`kill <ppid>` or restart its service); when the parent exits,
+  the zombies are adopted by PID 1, which reaps them at once. Then report the bug in the hook, because the
+  slots will fill up again and eventually hit the process limit.
+follow_up:
+  - The process life cycle - fork, exit, wait
+  - Why kill -9 cannot remove a zombie
+  - Orphans, reparenting and PID 1

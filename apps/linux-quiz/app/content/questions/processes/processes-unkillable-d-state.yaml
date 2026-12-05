@@ -1,0 +1,68 @@
+slug: processes-unkillable-d-state
+title: kill -9 does nothing to the transcoder
+category: processes
+difficulty: advanced
+severity: SEV-2
+environment:
+  host: media-03
+  os: RHEL 9
+  role: video transcoding node
+  storage: /srv/media, NFS (hard mount) from nas-02
+  last change: network maintenance on the storage VLAN since 03:00
+incident: |
+  A transcoding job on `media-03` has to be stopped so the node can be drained. The on-call engineer tried
+  everything they know:
+
+  ```
+  # kill 7731
+  # kill -9 7731
+  # ps -p 7731
+      PID TTY          TIME CMD
+     7731 ?        00:41:12 ffmpeg
+  ```
+
+  No error, and the process is still there ten minutes later. In another terminal, `ls /srv/media` has
+  been hanging since it was started and does not react to Ctrl+C either. Nothing in the ffmpeg log since
+  03:12. The engineer wants to reboot the node.
+
+  SIGKILL cannot be caught, blocked or ignored by a program, so the process is not "refusing" it. Before
+  anyone reboots, you want to see what state the kernel has the process in and where it is waiting.
+prompt: What one command shows PID 7731's process state together with the kernel function (wait channel) it is sleeping in?
+accepted:
+  - exact: ps -o pid,stat,wchan,cmd -p 7731
+  - exact: ps -lp 7731
+  - regex: '^ps(?=.*(?:stat|state|(?:^| )-[fy]*l))(?=.*(?:wchan|(?:^| )-[fy]*l))(?=.*(?: -[fly]*p ?| --pid[= ]| )7731(?: |$))(?: (?:-o ?\S+|--format[= ]\S+|-[fly]*p ?7731|--pid[= ]7731|7731|-[fly]+))+$'
+    display: ps -o pid,stat,wchan:32,cmd -p 7731
+  - regex: '^ps (?:-eo|-e -o|axo|ax -o) (?=\S*stat)(?=\S*wchan)\S+ ?\| ?grep (?:-w )?[''"]?7731[''"]?$'
+    display: ps -eo pid,stat,wchan:32,cmd | grep 7731
+hints:
+  - A signal is only acted on when the process returns from the kernel to user space. Think about a state in which it cannot do that.
+  - ps can show the state letter (STAT) and the name of the kernel function a sleeping process waits in (WCHAN) as extra output columns.
+  - Ask ps for a custom output format including stat and wchan, for just that PID.
+explanation: |
+  `ps -o pid,stat,wchan:32,cmd -p 7731` shows the state letter and the wait channel. Expect something like:
+
+  ```
+      PID STAT WCHAN                            CMD
+     7731 D    rpc_wait_bit_killable            ffmpeg -i /srv/media/in/...
+  ```
+
+  **D** is uninterruptible sleep: the process is inside a system call waiting for I/O, and the kernel will
+  not deliver any signal, SIGKILL included, until that I/O completes. SIGKILL is not ignored; it is
+  pending. `ps -l` shows the same two columns (S and WCHAN). `strace -p` would only hang as well.
+
+  What to look for:
+
+  - A WCHAN with `nfs`/`rpc` in its name (and the hanging `ls`) points at the hard NFS mount: the kernel
+    keeps retrying nas-02 forever, as a `hard` mount is designed to do. `dmesg` will show
+    `nfs: server nas-02 not responding, still trying`.
+  - Other processes in D: `ps -eo pid,stat,wchan:32,cmd | awk '$2 ~ /^D/'`.
+
+  The fix is on the storage side: when nas-02 is reachable again, the I/O completes and the pending
+  SIGKILL takes effect at once. If the NAS is gone for good, `umount -f /srv/media` (and only then a
+  reboot) are the options; a reboot can itself hang on the same mount. Consider `soft`/`timeo` options or
+  automount for data that does not need hard-mount guarantees.
+follow_up:
+  - Process states R, S, D, T and Z
+  - NFS hard versus soft mounts
+  - Why D-state processes raise the load average
