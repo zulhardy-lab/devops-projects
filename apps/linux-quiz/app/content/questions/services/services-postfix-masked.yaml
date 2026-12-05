@@ -1,0 +1,47 @@
+slug: services-postfix-masked
+title: Postfix refuses to start at all
+category: services
+difficulty: beginner
+severity: SEV-3
+environment:
+  host: mail-relay-02
+  os: RHEL 9
+  role: outbound SMTP relay for application mail
+  last change: relay migrated back from a temporary SaaS relay this week
+incident: |
+  During a vendor trial last quarter, outbound mail went through a hosted relay, and the team made sure
+  the local Postfix on `mail-relay-02` could never start by accident. The trial is over and mail must flow
+  through this host again. When you try to bring Postfix back:
+
+  ```
+  $ sudo systemctl start postfix
+  Failed to start postfix.service: Unit postfix.service is masked.
+  ```
+
+  The configuration in `/etc/postfix` is unchanged and still valid.
+prompt: What do you run so that the postfix unit can be started again?
+accepted:
+  - exact: systemctl unmask postfix
+  - regex: '^systemctl unmask postfix(?:\.service)?$'
+    display: systemctl unmask postfix.service
+hints:
+  - The error isn't about Postfix itself; systemd is refusing to start the unit at all.
+  - A masked unit is linked to /dev/null. There is a systemctl verb that reverses masking.
+  - Use the systemctl verb that is the opposite of mask, on the postfix unit.
+explanation: |
+  Masking is stronger than disabling: `systemctl mask postfix` creates
+  `/etc/systemd/system/postfix.service -> /dev/null`, so the unit cannot be started manually, at boot or as
+  a dependency of anything else. `systemctl unmask postfix` removes that link (and reloads systemd), so the
+  real unit file under `/usr/lib/systemd/system` is used again.
+
+  What to do next:
+
+  - `systemctl enable --now postfix` to start it and make it start at boot (unmasking does not re-enable it).
+  - `systemctl status postfix` to confirm it is running, and send a test message.
+
+  Deleting the `/dev/null` symlink by hand works too, but `unmask` is the supported way and also reloads
+  the unit definitions for you.
+follow_up:
+  - mask versus disable
+  - Unit file precedence (/etc versus /usr/lib)
+  - Re-enabling a service after unmasking

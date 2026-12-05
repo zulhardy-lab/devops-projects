@@ -1,0 +1,60 @@
+slug: services-portal-slow-after-boot
+title: The portal takes minutes to come up after every reboot
+category: services
+difficulty: advanced
+severity: SEV-3
+environment:
+  host: portal-01
+  os: RHEL 9
+  role: customer portal (app-portal.service)
+  last change: NFS share for report exports added in the last change window
+incident: |
+  Since the last change window, `portal-01` serves the customer portal only about two and a half minutes
+  after each reboot; it used to be under thirty seconds. Patching reboots now trip the uptime SLA.
+  The application itself is not slow: its log says `ready in 2.9s` once it starts.
+
+  A colleague already ran `systemd-analyze blame`:
+
+  ```
+  1min 31.204s NetworkManager-wait-online.service
+       58.113s mnt-reports.mount
+       24.880s dnf-makecache.service
+        3.102s app-portal.service
+  ```
+
+  The colleague argues that blame times overlap because units start in parallel, so this list does not show
+  which of these, if any, the portal was actually waiting on. You agree.
+prompt: >-
+  What one command shows the chain of units that app-portal.service had to wait for during boot, with the
+  time each started and how long it took?
+accepted:
+  - regex: '^systemd-analyze critical-chain app-portal(?:\.service)?(?: --no-pager| --fuzz[= ]\S+)*$'
+    display: systemd-analyze critical-chain app-portal.service
+hints:
+  - blame lists how long each unit took on its own; you need the time-critical path to one specific unit instead.
+  - The same boot analysis tool that produced blame has a verb that follows ordering dependencies and shows the slowest path.
+  - Run that verb of systemd-analyze and pass it the portal's unit name.
+explanation: |
+  `systemd-analyze critical-chain app-portal.service` walks back through the unit's `After=` ordering and
+  shows, for each unit on the slowest path, when it started (`@`, or for a target when it was reached) and how long it took (`+`),
+  for example:
+
+  ```
+  app-portal.service @2min 30.8s +3.102s
+  └─mnt-reports.mount @1min 32.6s +58.113s
+    └─remote-fs-pre.target @1min 32.5s
+      └─network-online.target @1min 32.4s
+        └─NetworkManager-wait-online.service @1.2s +1min 31.204s
+  ```
+
+  Read it from the bottom up: here the portal waited for the new NFS mount (probably through
+  `RequiresMountsFor=` or an `After=remote-fs.target`), which waited for the network to be fully online, which
+  took 91 seconds. `dnf-makecache` is not in the chain, so it is irrelevant despite its place in blame.
+
+  Next, find out why `NetworkManager-wait-online` takes so long (an interface without carrier or a DHCP
+  timeout, see `nmcli device`), and ask whether the portal really must wait for the share at boot, or whether
+  it could use an automount (`x-systemd.automount` in fstab).
+follow_up:
+  - blame versus critical-chain
+  - network-online.target and wait-online services
+  - NFS mounts with _netdev and x-systemd.automount

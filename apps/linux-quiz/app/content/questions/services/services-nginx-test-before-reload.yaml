@@ -1,0 +1,45 @@
+slug: services-nginx-test-before-reload
+title: A redirect must go live on the edge proxy
+category: services
+difficulty: intermediate
+severity: SEV-3
+environment:
+  host: lb-edge-02
+  os: Ubuntu 24.04
+  role: nginx edge proxy for shop.example.com (about 3,000 open connections)
+  last change: colleague edited /etc/nginx/sites-available/shop.conf
+incident: |
+  Marketing launched a campaign link that 404s; a colleague added a `return 301` rule for it to
+  `/etc/nginx/sites-available/shop.conf` on `lb-edge-02` and asked you to "put it live". The file was
+  edited by hand in a hurry, and there is no CI for this host's config.
+
+  Last month a typo in a hand edit took the site down for twelve minutes because someone ran
+  `systemctl restart nginx` straight away, and nginx then refused to start. Right now nginx is healthy and
+  serving about 3,000 open connections.
+prompt: What do you run first, before any reload or restart of nginx?
+accepted:
+  - regex: '^(?:/usr/sbin/)?nginx -t(?: -q)?(?: -c /etc/nginx/nginx\.conf)?$'
+    display: nginx -t
+hints:
+  - A reload or restart is only safe if the new configuration is valid.
+  - nginx can parse and check its full configuration without touching the running server.
+  - Run the nginx binary itself with its configuration-test flag.
+explanation: |
+  `nginx -t` parses the complete configuration (`nginx.conf` plus every included file, so the new
+  `shop.conf` too) and checks syntax, referenced files and certificates, without affecting the running
+  master process. It ends with either:
+
+  ```
+  nginx: configuration file /etc/nginx/nginx.conf test is successful
+  ```
+
+  or an `[emerg]` line naming the file and line number of the problem. (`nginx -T` does the same and also
+  prints the merged configuration.)
+
+  Only when the test passes, apply it with `systemctl reload nginx`: the master re-reads the configuration and
+  replaces workers gracefully, so the open connections are not dropped. A `restart` stops nginx first, and with
+  a broken file it would not come back, which is what caused last month's outage.
+follow_up:
+  - reload versus restart for nginx
+  - ExecReload= and how systemctl reload signals a service
+  - Validating configs for other daemons (sshd -t, haproxy -c, apachectl configtest)

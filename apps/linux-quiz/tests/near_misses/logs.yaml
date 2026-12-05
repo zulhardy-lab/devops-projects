@@ -1,0 +1,69 @@
+# Plausible answers that must NOT be accepted, per question slug (3 to 6 each).
+logs-silent-worker:
+  - systemctl status report-worker
+  - journalctl
+  - journalctl -u nginx
+  - tail /var/log/syslog
+  - dmesg
+logs-ssh-failed-logins:
+  - grep "failed password" /var/log/secure
+  - grep "accepted password" /var/log/auth.log
+  - tail /var/log/syslog
+  - systemctl status ssh
+  - last
+logs-nginx-502-upstream:
+  - tail /var/log/nginx/access.log
+  - journalctl -u nginx
+  - systemctl status nginx
+  - nginx -t
+  - tail /var/log/syslog
+  - tail /var/log/nginx/error.log.1
+logs-readonly-filesystem:
+  - dmesg -c
+  - journalctl -u postgresql
+  - mount -o remount,rw /var/lib/pgsql
+  - df -h
+  - tail /var/lib/pgsql/16/data/log/postgresql.log
+  - fsck /dev/sdb1
+logs-rotated-compressed-search:
+  - grep ord-48213 /var/log/billing-api/app.log
+  - grep -r ord-48213 /var/log/billing-api/
+  - zgrep ord-48213 /var/log/billing-api/app.log.2.gz
+  - journalctl | grep ord-48213
+  - tail -f /var/log/billing-api/app.log
+  - zcat /var/log/billing-api/app.log.3.gz
+logs-errors-since-deploy:
+  - journalctl -p err
+  - journalctl --since 14:05
+  - journalctl -p warning --since 14:05
+  - journalctl -p err --since today
+  - journalctl -u haproxy -p err --since 14:05
+  - grep -i error /var/log/messages
+logs-journal-vacuum:
+  - journalctl --disk-usage
+  - rm -rf /var/log/journal/*
+  - journalctl --vacuum-time=2d
+  - journalctl --vacuum-size=500
+  - journalctl --rotate
+  - logrotate -f /etc/logrotate.conf
+logs-find-hidden-logfile:
+  - ps -p 23817
+  - lsof -p 23871
+  - strace -p 23817
+  - find / -name "*.log" -mmin -60
+  - lsof -i
+  - cat /proc/23817/status
+logs-crash-previous-boot:
+  - journalctl -b
+  - journalctl -b 1
+  - journalctl -b 0
+  - journalctl --list-boots
+  - last reboot
+  - dmesg -T
+logs-logger-identifier:
+  - journalctl -u invoice-sync
+  - journalctl _comm=invoice-sync.sh
+  - journalctl -u crond
+  - grep invoice-sync /var/log/messages
+  - journalctl -t logger
+  - crontab -l

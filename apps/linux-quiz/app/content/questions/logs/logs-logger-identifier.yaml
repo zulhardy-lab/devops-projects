@@ -1,0 +1,51 @@
+slug: logs-logger-identifier
+title: The cron script's log messages are nowhere to be found
+category: logs
+difficulty: advanced
+severity: SEV-3
+environment:
+  host: ops-util-01
+  os: RHEL 9 (minimal, journal only)
+  role: utility host running scheduled scripts
+  job: cron runs /opt/scripts/invoice-sync.sh every 15 minutes
+  syslog: rsyslog not installed, no /var/log/messages
+incident: |
+  Invoices have not been synced to the accounting system since 09:00. The sync is a shell script run
+  by cron every 15 minutes, not a systemd service. It reports progress with lines like:
+
+  ```
+  logger -t invoice-sync "batch 812 uploaded (34 invoices)"
+  ```
+
+  This host is a minimal image with no rsyslog, so these messages only exist in the journal. A
+  colleague already tried `journalctl -u invoice-sync` (no entries: there is no such unit) and
+  `journalctl _COMM=invoice-sync.sh` (also nothing). You need a filter that matches what
+  `logger -t` actually records in each journal entry.
+prompt: What journalctl command shows the messages the script logged with logger -t invoice-sync?
+accepted:
+  - exact: journalctl -t invoice-sync
+  - regex: '^journalctl(?: (?:-[exrfb]+|-n ?\d+|--lines[= ]\d+|-p ?[a-z0-9.]+|--no-pager|--follow|-o ?\S+|-s ?(?:"[^"]*"|''[^'']*''|\S+)|--since[= ](?:"[^"]*"|''[^'']*''|\S+)))* (?:-t ?|--identifier[= ]|syslog_identifier=)(?:invoice-sync|"invoice-sync"|''invoice-sync'')(?: (?:-[exrfb]+|-n ?\d+|--lines[= ]\d+|-p ?[a-z0-9.]+|--no-pager|--follow|-o ?\S+|-s ?(?:"[^"]*"|''[^'']*''|\S+)|--since[= ](?:"[^"]*"|''[^'']*''|\S+)))*$'
+    display: journalctl -t invoice-sync --since today
+hints:
+  - The -t option of logger sets a tag; think about which journal field stores that tag, as opposed to the unit or the command name.
+  - The entries were written by the logger program, so _COMM is "logger", and cron is the unit; the tag lives in the syslog identifier field.
+  - journalctl has a short option that filters on the syslog identifier; give it the tag the script uses.
+explanation: |
+  `logger -t invoice-sync` stores the tag in the journal field `SYSLOG_IDENTIFIER=invoice-sync`.
+  `journalctl -t invoice-sync` (or `journalctl SYSLOG_IDENTIFIER=invoice-sync`) filters on exactly
+  that. The other attempts failed for good reasons: there is no `invoice-sync` unit (the script runs
+  in cron's session), and `_COMM` is the name of the process that wrote the entry, which is `logger`,
+  not the script.
+
+  What to look for:
+
+  - The **last successful batch** and the time of the first run that logged nothing or an error after 09:00.
+  - Runs that start but never finish: the script may be hanging and overlapping with the next run.
+  - If there are no entries after 09:00 at all, cron may not be starting it; check `journalctl -u crond --since 09:00`.
+
+  `journalctl -o verbose -t invoice-sync -n 1` shows every field of one entry, which is the quickest way
+  to learn which fields you can filter on.
+follow_up:
+  - Journal fields such as SYSLOG_IDENTIFIER, _COMM, _PID and _SYSTEMD_UNIT
+  - journalctl -o verbose and -F to list field values
+  - Logging from shell scripts with logger

@@ -1,0 +1,65 @@
+slug: services-kafka-limit-override
+title: Kafka keeps its old open-files limit
+category: services
+difficulty: advanced
+severity: SEV-2
+environment:
+  host: kafka-03
+  os: RHEL 9
+  role: Kafka broker (one of three), managed by Ansible
+  last change: LimitNOFILE raised in the unit file this morning
+incident: |
+  `kafka-03` keeps logging `java.io.IOException: Too many open files` under peak load, and partitions on it
+  go offline. This morning an engineer raised the limit in the unit file shipped by the package:
+
+  ```
+  # /usr/lib/systemd/system/kafka.service
+  [Service]
+  LimitNOFILE=100000
+  ```
+
+  then ran `systemctl daemon-reload` and `systemctl restart kafka`. The restart worked, but the running broker
+  still has the old limit:
+
+  ```
+  $ grep 'open files' /proc/$(systemctl show -p MainPID --value kafka)/limits
+  Max open files            4096                 4096                 files
+  ```
+
+  `systemctl status kafka` shows no "changed on disk" warning. The other two brokers were set up from the
+  same Ansible role, years apart.
+prompt: >-
+  The edit is on disk and systemd has reloaded it, yet the effective limit is unchanged. What one command
+  shows you every file that systemd actually combines into the kafka unit, so you can see what overrides
+  the edit?
+accepted:
+  - exact: systemctl cat kafka
+  - regex: '^systemctl cat kafka(?:\.service)?(?: --no-pager)?$'
+    display: systemctl cat kafka.service
+  - regex: '^systemctl show (?:kafka(?:\.service)? (?:-p ?|--property[= ])(?:dropinpaths|fragmentpath,dropinpaths|dropinpaths,fragmentpath)|(?:-p ?|--property[= ])(?:dropinpaths|fragmentpath,dropinpaths|dropinpaths,fragmentpath) kafka(?:\.service)?)$'
+    display: systemctl show -p FragmentPath,DropInPaths kafka
+hints:
+  - The value you set is being overridden. systemd reads more than one file per unit, in a fixed precedence order.
+  - Files in /etc/systemd/system, including *.service.d/*.conf drop-ins, win over /usr/lib/systemd/system.
+  - Ask systemctl to print the unit exactly as it is assembled, with a comment naming each source file.
+explanation: |
+  `systemctl cat kafka` prints the unit the way systemd assembled it: first the main unit file, then every
+  drop-in in order, each preceded by a `# /path/to/file` comment. Two things commonly hide an edit to the
+  vendor file in `/usr/lib/systemd/system`:
+
+  - **A full copy in `/etc/systemd/system/kafka.service`**: the first comment line then shows the `/etc`
+    path, and your `/usr/lib` file is not read at all.
+  - **A drop-in** such as `/etc/systemd/system/kafka.service.d/limits.conf` with `LimitNOFILE=4096`, for
+    example left by an old version of the Ansible role. Drop-ins are applied after the main file, so their
+    value wins.
+
+  `systemctl show -p FragmentPath,DropInPaths kafka` names the same files without their contents;
+  `systemctl show -p LimitNOFILE kafka` would only confirm the effective value you already know.
+
+  Fix it in the place that wins, preferably via `systemctl edit kafka` (a drop-in in `/etc` that survives
+  package upgrades, unlike an edit to the vendor file), and update the Ansible role so it does not come back.
+  Then restart and recheck `/proc/<pid>/limits`.
+follow_up:
+  - Unit file precedence and drop-in ordering
+  - systemctl edit and systemctl revert
+  - Why not to edit files under /usr/lib/systemd/system

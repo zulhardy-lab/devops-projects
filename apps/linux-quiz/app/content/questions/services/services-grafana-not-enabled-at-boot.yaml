@@ -1,0 +1,50 @@
+slug: services-grafana-not-enabled-at-boot
+title: Grafana vanished after the last reboot
+category: services
+difficulty: beginner
+severity: SEV-3
+environment:
+  host: mon-01
+  os: Ubuntu 24.04
+  role: Grafana dashboards for the ops team
+  last change: grafana-server installed from the vendor apt repository two weeks ago
+incident: |
+  After last night's unattended-upgrades reboot of `mon-01`, the Grafana dashboards were unreachable until
+  someone ran `systemctl start grafana-server` by hand. This is the second time it has happened since the
+  package was installed. Right now everything works, and a colleague pasted this into the incident channel:
+
+  ```
+  Active: active (running) since Thu 2026-12-03 08:12:40 UTC; 1h 5min ago
+  ```
+
+  The package's install notes said something about "configuring the service to start automatically", and
+  nobody is sure whether that step was ever done.
+prompt: Grafana is running now. What one command tells you whether grafana-server is set to start at boot?
+accepted:
+  - exact: systemctl is-enabled grafana-server
+  - exact: systemctl is-enabled grafana-server.service
+  - regex: '^systemctl list-unit-files(?: --no-pager)? grafana-server(?:\.service|\*)?(?: --no-pager)?$'
+    display: systemctl list-unit-files grafana-server.service
+hints:
+  - Running now and starting at boot are two separate things in systemd.
+  - Starting at boot depends on whether the unit is "enabled"; systemctl has a yes/no style query for that.
+  - Ask systemctl the is-... question about the enabled state of the grafana-server unit.
+explanation: |
+  `systemctl is-enabled grafana-server` prints a single word for the unit's boot-time state:
+
+  - `enabled`: it is wired into a target (usually `multi-user.target`) and starts at boot.
+  - `disabled`: it only runs when someone starts it, which is exactly what happened here. Many vendor
+    packages on Debian and Ubuntu install the unit but deliberately leave it disabled.
+  - `masked`, `static` or `indirect`: it cannot be started, has no `[Install]` section, or is pulled in by
+    another unit.
+
+  The exit code is 0 only for enabled, so it also works in scripts. `systemctl status` shows the same
+  information at the end of the `Loaded:` line, but the line pasted in chat (`Active:`) only describes the
+  current run.
+
+  If it says `disabled`, fix it with `systemctl enable grafana-server` (it is already running, so `--now`
+  is not needed) and confirm with `is-enabled` again.
+follow_up:
+  - enable versus start versus enable --now
+  - What WantedBy= in the [Install] section does
+  - Static, indirect and masked unit states

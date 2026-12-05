@@ -1,0 +1,48 @@
+slug: logs-journal-vacuum
+title: The journal ate the root filesystem
+category: logs
+difficulty: intermediate
+severity: SEV-2
+environment:
+  host: ci-runner-04
+  os: Ubuntu 24.04
+  role: self-hosted CI runner
+  root filesystem: 20 GB, 97% used
+  last change: journald SystemMaxUse raised to 10G for a debug session last month
+incident: |
+  Builds on `ci-runner-04` started failing with `No space left on device`. Last month someone raised
+  `SystemMaxUse=10G` in a journald drop-in to keep debug output, then forgot about it.
+  You already ran:
+
+  ```
+  $ journalctl --disk-usage
+  Archived and active journals take up 7.6G in the file system.
+  ```
+
+  The team agrees that 500 MB of journal history is plenty. You need the space back now, without
+  deleting files under `/var/log/journal` by hand (that can corrupt the active journal and confuses
+  journald).
+prompt: What journalctl command shrinks the archived journal files to about 500 MB right now?
+accepted:
+  - exact: journalctl --vacuum-size=500m
+  - regex: '^journalctl(?: --rotate)? --vacuum-size[= ]500m(?: --rotate)?$'
+    display: journalctl --rotate --vacuum-size=500M
+hints:
+  - journalctl can not only read and measure the journal, it can also clean it up safely.
+  - The clean-up options all start with the same prefix and can limit by time, by number of files or by total size.
+  - Use the size-based clean-up option with a target of 500 megabytes, using journald's M suffix.
+explanation: |
+  `journalctl --vacuum-size=500M` deletes the oldest **archived** journal files until the total is at
+  most 500 MB. It never touches the active files, so adding `--rotate` first archives the current ones
+  and lets the vacuum reach them too. Units matter: `--vacuum-size=500` means 500 **bytes**, which would
+  remove almost all history.
+
+  Check the result with `journalctl --disk-usage` and `df -h /`.
+
+  The fix is only temporary while the drop-in still says `SystemMaxUse=10G`. Remove or lower it
+  (for example `SystemMaxUse=500M` in `/etc/systemd/journald.conf.d/`) and run
+  `systemctl restart systemd-journald`, otherwise the journal grows back.
+follow_up:
+  - journald.conf SystemMaxUse and SystemKeepFree
+  - --vacuum-size, --vacuum-time and --vacuum-files
+  - Why not to rm journal files by hand

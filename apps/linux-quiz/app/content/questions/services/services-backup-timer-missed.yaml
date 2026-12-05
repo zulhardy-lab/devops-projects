@@ -1,0 +1,42 @@
+slug: services-backup-timer-missed
+title: Last night's database backup is missing
+category: services
+difficulty: intermediate
+severity: SEV-3
+environment:
+  host: db-01
+  os: Ubuntu 24.04
+  role: PostgreSQL 16 primary
+  schedule: nightly dump at 01:30 by pg-backup.timer
+  last change: backups moved from cron to a systemd timer last month
+incident: |
+  The morning check found no new dump in `/backup/pg/`: the newest file is from two nights ago. Last month
+  the team moved the backup from root's crontab to a systemd timer, `pg-backup.timer`, which should run
+  `pg-backup.service` at 01:30 every night. `crontab -l` is empty now, as expected.
+
+  Before digging into the dump script itself, you want to know whether the timer fired at all last night,
+  and when it is next due to run.
+prompt: What do you run first to see when the backup timer last triggered and when it will trigger next?
+accepted:
+  - regex: '^systemctl list-timers(?: (?:--all|-a|--no-pager|pg-backup(?:\.timer|\*)?|''pg-backup\*''))*$'
+    display: systemctl list-timers --all
+hints:
+  - This is a systemd timer, not a cron job, so ask systemd about its timers.
+  - systemctl can list timer units with their next and last trigger times.
+  - systemctl has a listing verb dedicated to timer units; ask it to include inactive ones too.
+explanation: |
+  `systemctl list-timers --all` shows one line per timer with **NEXT**, **LEFT**, **LAST**, **PASSED**,
+  the **UNIT** and the service it **ACTIVATES**. `--all` also shows timers that are loaded but not active.
+
+  What to look for on the `pg-backup.timer` line:
+
+  - Missing entirely: the timer is not loaded or not enabled. `systemctl enable --now pg-backup.timer`
+    (enabling only the `.service` does nothing for the schedule).
+  - `LAST` is two nights ago or `n/a`, with `NEXT` in the future: it did not fire last night. Check
+    `OnCalendar=` with `systemctl cat pg-backup.timer`, and `Persistent=true` if the host was down at 01:30.
+  - `LAST` is last night: the timer fired, so the service ran and failed. Look at
+    `systemctl status pg-backup.service` and its log next.
+follow_up:
+  - OnCalendar= syntax and systemd-analyze calendar
+  - Persistent= for missed runs
+  - Enabling the timer versus the service

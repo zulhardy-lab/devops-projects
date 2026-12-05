@@ -1,0 +1,47 @@
+slug: logs-rotated-compressed-search
+title: A customer's payment failed three days ago
+category: logs
+difficulty: intermediate
+severity: SEV-3
+environment:
+  host: billing-01
+  os: Ubuntu 24.04
+  role: billing-api application server
+  log files: /var/log/billing-api/app.log, app.log.1, app.log.2.gz ... app.log.14.gz
+  rotation: logrotate daily, compress, delaycompress
+incident: |
+  Support escalated a complaint: order `ORD-48213` was charged three days ago, but the customer never
+  got a confirmation. The billing API logs every step of an order with its ID.
+
+  `grep ORD-48213 /var/log/billing-api/app.log` finds nothing, because logrotate rotates the file every
+  night: yesterday's log is `app.log.1`, and everything older is gzip-compressed (`app.log.2.gz`,
+  `app.log.3.gz`, ...). You do not know exactly which file holds the order, and you do not want to
+  decompress files on a production host.
+prompt: What single command searches the current log and all its rotated copies, compressed or not, for the order ID?
+accepted:
+  - exact: zgrep ord-48213 /var/log/billing-api/app.log*
+  - regex: '^z(?:e|f)?grep(?: -[ihn]+)* (?:-e )?(?:ord-48213|"ord-48213"|''ord-48213'')(?: -[ihn]+)* /var/log/billing-api/(?:app\.log\*|\*)$'
+    display: zgrep -i "ORD-48213" /var/log/billing-api/app.log*
+  - regex: '^zcat -f /var/log/billing-api/(?:app\.log\*|\*) ?\| ?grep(?: -[ihn]+)* (?:ord-48213|"ord-48213"|''ord-48213'')$'
+    display: zcat -f /var/log/billing-api/app.log* | grep ORD-48213
+hints:
+  - Plain grep sees only compressed bytes inside a .gz file, so it cannot find the text there.
+  - There is a grep wrapper that transparently reads gzip files and passes plain files through unchanged.
+  - Run the gzip-aware grep for the order ID against a wildcard that covers app.log and every rotated copy.
+explanation: |
+  `zgrep ORD-48213 /var/log/billing-api/app.log*` decompresses each `.gz` file on the fly (nothing is
+  written to disk) and greps the uncompressed `app.log` and `app.log.1` as they are. With several files
+  it prefixes each match with the file name, which tells you the day.
+
+  What to look for:
+
+  - The full sequence for the order: received, charged, then whether a `confirmation sent` line exists.
+  - An exception or timeout between the charge and the confirmation (for example the mail provider
+    rejecting the request).
+  - Add `-h` to drop file names, or narrow the time with `zgrep -A5` to see the lines after each hit.
+
+  Next, check whether other orders hit the same error in that window, then re-send the confirmation.
+follow_up:
+  - How logrotate compress and delaycompress work
+  - zgrep, zcat and zless
+  - Searching logs with context lines (-A, -B, -C)
