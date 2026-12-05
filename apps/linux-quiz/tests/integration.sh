@@ -26,7 +26,9 @@ headers="$(curl "${curl_args[@]}" -o /dev/null -D - "${base}/")"
 grep -qi '^set-cookie: ltq_id=.*httponly' <<<"${headers}" || fail "/ did not set an HttpOnly ltq_id cookie"
 
 echo "== GET /questions lists ${slug}"
-curl "${curl_args[@]}" "${base}/questions" | grep -q "/play/${slug}?mode=study" || fail "/questions does not list ${slug}"
+# Read the whole page first: piping curl into `grep -q` fails under pipefail when grep stops early on a big page.
+page="$(curl "${curl_args[@]}" "${base}/questions")"
+[[ "${page}" == *"/play/${slug}?mode=study"* ]] || fail "/questions does not list ${slug}"
 
 echo "== POST without a CSRF token is refused"
 code="$(curl "${curl_args[@]}" -o /dev/null -w '%{http_code}' -d "attempt_id=1&answer=free%20-h" "${base}/play/${slug}/submit")"

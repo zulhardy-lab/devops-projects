@@ -85,6 +85,9 @@
 
 ### Fixed
 
+- linux-quiz's smoke test no longer fails on `/questions` with `curl: (23)`: it reads the page before matching
+  instead of piping curl into `grep -q` under `pipefail` (`apps/linux-quiz/tests/integration.sh`).
+
 - A pull request or merge that removes an app no longer fails app detection (`scripts/changed-apps.sh push`).
 
 - A merge that changes one app plus docs (`README.md`, `docs/changelog/`, ...) no longer redeploys every app: only

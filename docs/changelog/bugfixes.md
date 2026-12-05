@@ -12,8 +12,21 @@
 
 ### linux-quiz
 
-These were found before the app was first deployed (it has never served traffic), during its content batches and
+The first entry is from its first UAT deploy; the rest were found before it was deployed, during its content batches and
 its final review.
+
+#### The first UAT deploy failed its smoke test on `/questions` (`curl: (23) Failure writing output`)
+
+- **Problem:** the first linux-quiz deploy to UAT (2026-12-05, run 47494103701) rolled out fine, but its smoke test
+  failed with `curl: (23) Failure writing output to destination` and `FAIL: /questions does not list
+  memory-slow-website`. PRD was skipped.
+- **Root cause:** `tests/integration.sh` piped `curl` into `grep -q` under `set -o pipefail`. `grep -q` exits at the
+  first match; the question bank page (100 questions) is larger than one 16 KB write, so curl's next write fails
+  (exit 23) and pipefail fails the check although the link was found. It passed against the pre-deploy container by
+  timing luck. Reproduced locally 5/5 with a 400 KB page served by `python -m http.server`.
+- **Fix:** read the page into a variable, then match with `[[ ... == *...* ]]` (as the `/healthz` check does).
+  Checked against the same local page: passes 3/3 and still fails when the link is missing.
+- **Regression risk:** low. Test script only; the app is unchanged.
 
 #### The session cookie was not `Secure` when `COOKIE_SECURE` was on
 
