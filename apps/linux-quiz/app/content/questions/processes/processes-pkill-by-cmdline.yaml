@@ -28,7 +28,7 @@ incident: |
   that `pgrep -af 'Q reports'` lists exactly the report workers and nothing else.
 prompt: What one command sends SIGTERM to all the report workers, and only to them?
 accepted:
-  - exact: pkill -f 'q reports'
+  - exact: pkill -f 'Q reports'
   - regex: '^pkill(?=.* (?:-e?f|-fe|--full) )(?: (?:-e?f|-fe|--full|-e|-15|-term|-sigterm|--signal[= ]?(?:15|term|sigterm)))+ (?:"[^"]*reports[^"]*"|''[^'']*reports[^'']*''|(?![-"''])\S*reports\S*)$'
     display: pkill -f "worker -Q reports"
 hints:

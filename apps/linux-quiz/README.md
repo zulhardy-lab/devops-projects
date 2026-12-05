@@ -121,7 +121,9 @@ follow_up:
 The quality bar: an incident with symptoms and context (host, OS, what changed), a "what do you run first or
 next" prompt with one clearly best step, hints that lead without giving the answer away, and an explanation of
 why it works and what to look for in the output. Assume a modern distro (Ubuntu 24.04 or RHEL 9, systemd, `ip`
-rather than `ifconfig`), and accept the common older equivalents. Write answers in lower case.
+rather than `ifconfig`), and accept the common older equivalents. Matching ignores case, but an
+`exact` answer and every `display` are shown to the learner, so write them as you would type them
+(`find / -size +1G`, not `+1g`); write `regex` patterns in lower case.
 
 `app/content/aliases.yaml` holds rewrites that apply to every answer, such as `service nginx status` →
 `systemctl status nginx`. Keep them to forms that are equivalent everywhere.

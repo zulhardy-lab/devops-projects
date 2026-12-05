@@ -1,5 +1,6 @@
 """The dashboard, question bank and progress pages, and the Study/Incident nav links (plan Task 9)."""
 import pytest
+from markupsafe import escape
 
 from helpers import give_progress, make_user, sync_real_content
 from linux_quiz.extensions import db
@@ -56,7 +57,7 @@ def test_bank_lists_and_filters(app, client, content):
     html = client.get("/questions").get_data(as_text=True)
     with app.app_context():
         titles = [q.title for q in db.session.query(Question)]
-    assert all(t.replace("'", "&#39;") in html or t in html for t in titles)
+    assert all(str(escape(t)) in html for t in titles)
 
     signed_in(client, app)
     with app.app_context():
@@ -69,6 +70,8 @@ def test_bank_lists_and_filters(app, client, content):
     assert "/play/memory-slow-website?mode=study" in html
     assert "/play/disk-no-space-left" not in html
     html = client.get("/questions?category=memory&status=new").get_data(as_text=True)
+    assert "/play/memory-slow-website" not in html
+    html = client.get("/questions?category=disk&status=solved").get_data(as_text=True)
     assert "No questions match these filters" in html
 
 

@@ -24,7 +24,7 @@ accepted:
   - exact: nproc
   - exact: nproc --all
   - exact: lscpu
-  - exact: getconf _nprocessors_onln
+  - exact: getconf _NPROCESSORS_ONLN
   - regex: '^lscpu ?\| ?grep(?: -i)? ["'']?\^?cpu\(s\):?["'']?$'
     display: lscpu | grep -i '^cpu(s)'
   - regex: '^grep -c ["'']?\^?processor["'']? /proc/cpuinfo$'
