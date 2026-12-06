@@ -4,6 +4,14 @@
 
 ### Added
 
+- `docs/agent-rules/apps-on-argocd-rules.md`, listed in `AGENTS.md`: the steps for a new app (or an app moved) that ArgoCD
+  deploys instead of the `apps` workflow. **Purpose:** future ArgoCD apps are built the same way without re-deriving the
+  design. **Behavior:** covers what an ArgoCD app may and may not be, the chart rules, the config repo
+  (`zulhardy-lab/devops-projects-env`) that holds the image tags, the opt-in file, day-to-day PRD sync and rollback,
+  and what an agent must not do. **Constraints:** documentation only; it says to check that the platform side
+  (private-homelab) and step 3 here are merged before relying on it. The design now keeps image tags in that separate
+  repo (ArgoCD refuses a chart and its values from two revisions of one repository).
+
 - Apps can deploy from a Helm chart (`apps/<app>/chart/`) instead of plain manifests (`k8s/`); `dreadnought` is the
   first. **Why:** first step towards deploying some apps with ArgoCD while the others keep the push pipeline
   (`docs/superpowers/specs/2026-12-06-argocd-coexisting-deploy-design.md`): one chart, two possible deployers.

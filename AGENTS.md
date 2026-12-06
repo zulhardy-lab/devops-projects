@@ -16,6 +16,7 @@ Read these first — they are not restated below.
 | [`docs/agent-rules/repository-rules.md`](docs/agent-rules/repository-rules.md) | Git workflow, PR process, commit authorship, CI/CD change approval |
 | [`docs/agent-rules/azure-terraform-rules.md`](docs/agent-rules/azure-terraform-rules.md) | Terraform/Azure operating mode, restrictions, region/tags, cost controls, PR requirements for infra changes |
 | [`docs/agent-rules/apps-with-db-ha-rules.md`](docs/agent-rules/apps-with-db-ha-rules.md) | Building an app whose PostgreSQL database survives a worker loss (CloudNativePG Cluster, app wiring, tests, acceptance test) |
+| [`docs/agent-rules/apps-on-argocd-rules.md`](docs/agent-rules/apps-on-argocd-rules.md) | Creating or moving an app so ArgoCD deploys it (chart rules, the config repo with image tags, opt-in file, day-to-day, what an agent must not do) |
 | [`docs/agent-rules/project-knowledge.md`](docs/agent-rules/azure-terraform-rules.md) | Preserve project knowledge and reduce regressions when making changes. |
 
 ## Purpose
