@@ -45,9 +45,9 @@ for env in uat prd; do
   fi
 
   # Kinds: only what the deploy accounts may create; never a Secret (no secret values in Git).
-  for kind in $(sed -n 's/^kind:[[:space:]]*//p' "${out}" | sort -u); do
+  while read -r kind; do
     case " ${allowed_kinds} " in *" ${kind} "*) ;; *) fail "kind ${kind} is not allowed in a chart (${env})" ;; esac
-  done
+  done < <(sed -n 's/^kind:[[:space:]]*//p' "${out}" | sort -u)
   if grep -qE '^kind:[[:space:]]*Secret$' "${out}"; then
     fail "renders a Secret (${env}): a chart holds no Secret; use one the platform or an operator creates"
   fi

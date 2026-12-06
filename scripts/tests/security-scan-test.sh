@@ -41,8 +41,8 @@ has_placeholders() {
 }
 check "there are misconfiguration calls to check" test "$(misconfig_calls | wc -l)" -ge 2
 check "every misconfiguration call gives Trivy placeholder image and host values" has_placeholders
-check "the secret and vulnerability gates are left as they were" \
-  bash -c '! grep -E "^fs .*--scanners (secret|vuln) " "$1" | grep -q -- "--helm-set"' _ "${FAKE_LOG}"
+other_gates_untouched() { ! grep -E '^fs .*--scanners (secret|vuln) ' "${FAKE_LOG}" | grep -q -- "--helm-set"; }
+check "the secret and vulnerability gates are left as they were" other_gates_untouched
 
 [ "${failures}" -eq 0 ] || { echo "${failures} check(s) failed" >&2; exit 1; }
 echo "All security-scan checks passed."

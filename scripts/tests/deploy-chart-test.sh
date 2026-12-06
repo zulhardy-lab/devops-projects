@@ -46,7 +46,7 @@ deploy() {
   : > "${FAKE_LOG}"; : > "${FAKE_STDIN}"
   env APP_IMAGE="${APP_IMAGE-${image}}" "$@" bash scripts/deploy.sh "${app}" "${env}" > "${work}/deploy.out" 2>&1
 }
-applied() { cat "${FAKE_STDIN}"; }
+lacks() { ! grep -q -- "$1" "$2"; }  # lacks PATTERN FILE: PATTERN does not appear in FILE
 count_applies() { grep -c '^ARGS apply' "${FAKE_LOG}" || true; }
 
 # --- A chart app
@@ -56,7 +56,7 @@ check "chart app: one apply, into the app's namespace, from stdin" \
 check "chart app: applies once" test "$(count_applies)" -eq 1
 check "chart app: the image is the one given" grep -qF "image: ${image}" "${FAKE_STDIN}"
 check "chart app: UAT host" grep -qF "host: dreadnought.192.168.0.120.nip.io" "${FAKE_STDIN}"
-check "chart app: no placeholder is left" bash -c '! grep -q "APP_" "$1"' _ "${FAKE_STDIN}"
+check "chart app: no placeholder is left" lacks "APP_" "${FAKE_STDIN}"
 
 check "chart app: PRD deploy succeeds" deploy dreadnought prd
 check "chart app: PRD host" grep -qF "host: dreadnought.192.168.0.121.nip.io" "${FAKE_STDIN}"
@@ -66,7 +66,7 @@ check "chart app: deploy with APP_INGRESS_HOST succeeds" deploy dreadnought uat 
 check "chart app: APP_INGRESS_HOST overrides the host" grep -qF "host: custom.example.com" "${FAKE_STDIN}"
 
 check "chart app: deploy with SKIP_INGRESS=1 succeeds" deploy dreadnought uat SKIP_INGRESS=1
-check "chart app: SKIP_INGRESS=1 leaves the Ingress out" bash -c '! grep -q "^kind: Ingress" "$1"' _ "${FAKE_STDIN}"
+check "chart app: SKIP_INGRESS=1 leaves the Ingress out" lacks "^kind: Ingress" "${FAKE_STDIN}"
 check "chart app: SKIP_INGRESS=1 still applies the Deployment" grep -q "^kind: Deployment" "${FAKE_STDIN}"
 
 # No image: must stop on the chart's own "image is required" before anything is applied
