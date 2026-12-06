@@ -1,6 +1,9 @@
 apiVersion: v1
 kind: Service
 metadata:
+  # ArgoCD never deletes this object, even if a person ticks Prune in a manual sync (scripts/chart-check.sh).
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false
   name: dreadnought
 spec:
   selector:

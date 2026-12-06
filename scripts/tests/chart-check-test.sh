@@ -99,6 +99,52 @@ write_chart bad-name
 printf 'apiVersion: v2\nname: other\nversion: 0.1.0\n' > apps/bad-name/chart/Chart.yaml
 check "a chart name that differs from the folder fails" fails_with bad-name "chart name"
 
+# write_argocd NAME [prune yes|no] -> a good chart app that also opts in to ArgoCD (argocd.yaml). Every object of an
+# ArgoCD app's chart carries argocd.argoproj.io/sync-options: Prune=false (ArgoCD never deletes it, even on a ticked Prune).
+write_argocd() {
+  local name="$1" prune="${2:-yes}" d="apps/$1" f
+  write_chart "${name}"
+  printf 'app: %s\n' "${name}" > "${d}/argocd.yaml"
+  if [ "${prune}" = "yes" ]; then
+    for f in "${d}"/chart/templates/*.yaml; do
+      sed -i 's|^metadata:$|metadata:\n  annotations:\n    argocd.argoproj.io/sync-options: Prune=false|' "${f}"
+    done
+  fi
+}
+
+write_argocd good-argo
+check "an ArgoCD app whose objects all carry Prune=false passes" passes good-argo
+
+write_argocd argo-no-prune no
+check "an ArgoCD app without Prune=false fails" fails_with argo-no-prune "Prune=false"
+
+write_argocd argo-one-missing
+sed -i '/argocd.argoproj.io\/sync-options/d; /^  annotations:$/d' apps/argo-one-missing/chart/templates/service.yaml
+check "one object without Prune=false fails, and the message names its kind" fails_with argo-one-missing "Service"
+
+write_argocd argo-pod-annotation no
+sed -i 's|^    metadata:$|    metadata:\n      annotations:\n        argocd.argoproj.io/sync-options: Prune=false|' apps/argo-pod-annotation/chart/templates/deployment.yaml
+check "Prune=false on the pod template does not count for the Deployment" fails_with argo-pod-annotation "Prune=false"
+
+write_argocd argo-wrong-name
+printf 'app: someone-else\n' > apps/argo-wrong-name/argocd.yaml
+check "argocd.yaml naming another app fails" fails_with argo-wrong-name "must contain exactly"
+
+write_argocd argo-extra-key
+printf 'app: argo-extra-key\nextra: 1\n' > apps/argo-extra-key/argocd.yaml
+check "argocd.yaml with another key fails" fails_with argo-extra-key "must contain exactly"
+
+write_argocd argo-disabled
+echo "stopped" > apps/argo-disabled/deploy.disabled
+check "argocd.yaml next to deploy.disabled fails" fails_with argo-disabled "deploy.disabled"
+
+mkdir -p apps/argo-k8s/k8s
+printf 'app: argo-k8s\n' > apps/argo-k8s/argocd.yaml
+check "argocd.yaml without a chart fails" fails_with argo-k8s "needs apps/argo-k8s/chart"
+check "unit-test.sh fails for argocd.yaml without a chart" bash -c '! bash scripts/unit-test.sh argo-k8s'
+check "unit-test.sh fails for an ArgoCD app without Prune=false" bash -c '! bash scripts/unit-test.sh argo-no-prune'
+check "unit-test.sh passes for a good ArgoCD app" bash scripts/unit-test.sh good-argo
+
 # Wiring: unit-test.sh runs the chart check before the app's own tests
 check "unit-test.sh passes for a good chart app" bash scripts/unit-test.sh good
 check "unit-test.sh fails for a chart app that breaks a rule" bash -c '! bash scripts/unit-test.sh bad-secret'

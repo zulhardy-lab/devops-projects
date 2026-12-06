@@ -8,12 +8,15 @@ name: apps
 #   repo-scan      (GitHub-hosted) : Trivy on the whole repo (secrets, misconfigurations, vulnerabilities)
 #   build          (GitHub-hosted) : build image -> integration test against the container -> image scan
 #                                    -> push ghcr.io/zulhardy-lab/<app> (only if all of that passed)
-#   onboarded      (master01)      : onboard the apps to deploy (namespaces + deployer accounts, UAT and PRD),
+#   onboarded      (master01)      : onboard the apps to deploy (namespaces + deployer accounts, UAT and PRD), also the
+#                                    ones ArgoCD deploys (apps/<app>/argocd.yaml): ArgoCD needs their namespaces,
 #                                    as the limited Kubernetes account app-onboarder.
 #                                    Apps with apps/<app>/deploy.disabled stop after build.
 #                                    Apps that fail onboarding get a warning and are not deployed.
 #   deploy-uat     (master01)      : deploy to <app>-uat on k8s01 + k8s02, then smoke test [environment: uat]
 #   deploy-prd     (master01) APPROVAL: deploy to <app>-prd on k8s01 + k8s02, then smoke test [environment: prd]
+#                                    Only apps without apps/<app>/argocd.yaml. An app with one is deployed by ArgoCD
+#                                    (UAT by itself, PRD when a person presses Sync): this workflow only builds it.
 #
 # Onboarding happens here, on every run, as the Kubernetes account app-onboarder (namespace openbao), using the
 # homelab repo's scripts/onboard-app.sh and its template, checked out from zulhardy-lab/private-homelab main. The homelab
@@ -148,7 +151,7 @@ jobs:
     runs-on: [self-hosted, homelab]
     timeout-minutes: 5
     outputs:
-      ready: ${{ steps.check.outputs.ready }}
+      ready_push: ${{ steps.check.outputs.ready_push }} # onboarded and deployed by this workflow (not by ArgoCD)
     permissions:
       contents: read
       id-token: write # GitHub OIDC token for OpenBao (role projects-onboard: 10-minute app-onboarder token)
@@ -177,12 +180,12 @@ jobs:
         run: |
           out="$(mktemp "${RUNNER_TEMP}/ready.XXXXXX")"
           bash scripts/ci-apps.sh onboarded "${APPS}" "${out}"
-          echo "ready=$(cat "${out}")" >> "${GITHUB_OUTPUT}"
+          echo "ready_push=$(bash scripts/changed-apps.sh deployable-by push "$(cat "${out}")")" >> "${GITHUB_OUTPUT}"
           rm -f "${out}"
 
   deploy-uat:
     needs: onboarded
-    if: github.ref == 'refs/heads/main' && needs.onboarded.outputs.ready != '[]'
+    if: github.ref == 'refs/heads/main' && needs.onboarded.outputs.ready_push != '[]'
     runs-on: [self-hosted, homelab]
     environment: uat # no approval
     timeout-minutes: 15
@@ -190,7 +193,7 @@ jobs:
       fail-fast: false
       max-parallel: 1
       matrix:
-        app: ${{ fromJSON(needs.onboarded.outputs.ready) }}
+        app: ${{ fromJSON(needs.onboarded.outputs.ready_push) }}
     permissions:
       contents: read
       id-token: write # GitHub OIDC token for OpenBao (role projects-uat: UAT deployer role uat-deployer only)
@@ -216,7 +219,7 @@ jobs:
       fail-fast: false
       max-parallel: 1
       matrix:
-        app: ${{ fromJSON(needs.onboarded.outputs.ready) }}
+        app: ${{ fromJSON(needs.onboarded.outputs.ready_push) }}
     permissions:
       contents: read
       id-token: write # GitHub OIDC token for OpenBao (role projects-prd: PRD deployer role prd-deployer only)

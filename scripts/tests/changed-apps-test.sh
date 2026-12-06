@@ -92,5 +92,29 @@ check "dispatch NAME rejects an app with both" fails_saying "apps/both has both 
 run_in "${b}" push "${b1}" "${b2}"
 check "push rejects an app with both" fails_saying "apps/both has both k8s/ and chart/ (use one)"
 
+# --- Repo C: which method deploys an app (apps/NAME/argocd.yaml present = ArgoCD, otherwise push)
+c="${work}/c"
+new_repo "${c}"
+add_file "${c}" apps/pushy/k8s/10-deployment.yaml
+add_file "${c}" apps/pushy-chart/chart/Chart.yaml
+add_file "${c}" apps/argo/chart/Chart.yaml
+printf 'app: argo
+' > "${c}/apps/argo/argocd.yaml"
+run_in "${c}" deployable-by push '["argo","pushy","pushy-chart"]'
+check "deployable-by push keeps apps without argocd.yaml" prints '["pushy", "pushy-chart"]'
+run_in "${c}" deployable-by argocd '["argo","pushy","pushy-chart"]'
+check "deployable-by argocd keeps apps with argocd.yaml" prints '["argo"]'
+run_in "${c}" deployable-by push '[]'
+check "deployable-by push of an empty list is empty" prints '[]'
+run_in "${c}" deployable-by sideways '["argo"]'
+check "deployable-by rejects an unknown method" fails_saying "unknown method"
+add_file "${c}" apps/argo-k8s/k8s/10-deployment.yaml
+printf 'app: argo-k8s
+' > "${c}/apps/argo-k8s/argocd.yaml"
+run_in "${c}" deployable-by push '["argo-k8s"]'
+check "an app with argocd.yaml but no chart/ is an error" fails_saying "apps/argo-k8s has argocd.yaml but no chart/"
+run_in "${c}" deployable-by argocd '["argo-k8s"]'
+check "...also when asked for the ArgoCD apps" fails_saying "apps/argo-k8s has argocd.yaml but no chart/"
+
 [ "${failures}" -eq 0 ] || { echo "${failures} check(s) failed" >&2; exit 1; }
 echo "All changed-apps checks passed."

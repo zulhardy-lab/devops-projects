@@ -20,6 +20,7 @@ of your own. Every term is explained the first time it appears, and there's a wo
 - [Add your own project](#add-your-own-project)
 - [Rules for your Kubernetes files](#rules-for-your-kubernetes-files)
 - [Apps with a Helm chart](#apps-with-a-helm-chart)
+- [Deploying with ArgoCD](#deploying-with-argocd)
 - [One-time setup of this repo](#one-time-setup-of-this-repo)
 - [What's in this repo](#whats-in-this-repo)
 - [Security notes](#security-notes)
@@ -145,6 +146,7 @@ apps/<name>/
   tests/integration.sh    REQUIRED if there's a Dockerfile or an Ingress: integration.sh BASE_URL [HOST_HEADER]
   README.md               how to use it
   deploy.disabled         optional: if present, the app is tested, scanned and built, but NOT deployed
+  argocd.yaml             optional, needs chart/: ArgoCD deploys the app instead of the workflow, see "Deploying with ArgoCD"
 ```
 
 ✅ The PR checks show a new `app (<name>)` check, and it passes.
@@ -192,6 +194,36 @@ unit tests, in the PR checks and after the merge):
 - **No `Secret` in a chart.** Use one an operator makes (e.g. CloudNativePG's `<name>-pg-app`); `generated-secrets` is only for
   apps with `k8s/`.
 - Helm is pinned by version and checksum in `scripts/lib/install-helm.sh`, the same version ArgoCD bundles.
+
+## Deploying with ArgoCD
+
+By default the `apps` workflow deploys an app (`kubectl apply`, UAT then PRD after approval). An app can choose
+**ArgoCD** instead, by having a Helm chart and the file `apps/<name>/argocd.yaml` containing exactly `app: <name>`.
+**An app is deployed by one method, never both.** `dreadnought` is the first app on ArgoCD; the others stay on the workflow.
+
+| | Workflow (default) | ArgoCD (`argocd.yaml`) |
+|---|---|---|
+| Tests, scan, build, push image | the `apps` workflow | the `apps` workflow (same) |
+| Namespaces and deploy accounts | the `apps` workflow (onboarding) | the `apps` workflow (same) |
+| Deploy to UAT | the workflow, on merge | ArgoCD, by itself: Image Updater commits the new tag, ArgoCD syncs and heals drift |
+| Deploy to PRD | the workflow, after the `prd` approval | ArgoCD shows `<name>-prd` as OutOfSync; a person presses **Sync** (account `approver`) |
+| Roll back | merge a revert | PRD: History and Rollback in ArgoCD; UAT: revert in Git |
+
+What the workflow still does for an ArgoCD app, and what it never does: it builds and pushes the image and onboards the
+namespaces, but `deploy.sh` and the `deploy-uat` / `deploy-prd` jobs skip it (they would fight ArgoCD). The image tag is
+not in this repository: Image Updater writes it to `zulhardy-lab/devops-projects-env` (`uat/<name>/image.yaml`,
+`prd/<name>/image.yaml`), a separate repository because ArgoCD refuses a chart and its values from two revisions of one.
+
+Extra rules for an ArgoCD app, checked by `scripts/chart-check.sh` in the PR checks:
+
+- A chart (no `k8s/`), and `argocd.yaml` says exactly `app: <name>`. It is not placed next to `deploy.disabled` (that
+  stops the workflow, not ArgoCD: delete `argocd.yaml` to take the app off ArgoCD).
+- Every object in the chart has the annotation `argocd.argoproj.io/sync-options: Prune=false`, so ArgoCD never deletes it.
+- No generated Secret (`generated-secrets`): no secret value lives in Git. An operator-made Secret is fine.
+- When pressing Sync on a PRD app, leave **Prune**, **Force** and **Replace** unticked.
+
+To move an app, or to add a new one, follow `docs/agent-rules/apps-on-argocd-rules.md`. The ArgoCD side (projects,
+ApplicationSet, Image Updater, the `approver` account) is in the private-homelab repo (`docs/ARGOCD.md`).
 
 ## One-time setup of this repo
 
