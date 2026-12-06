@@ -16,15 +16,19 @@ install_trivy
 
 ignore=()
 [ -f .trivyignore ] && ignore=(--ignorefile .trivyignore)
+# Trivy renders Helm charts itself, with their default values. A chart that requires "image" (they all do, on purpose:
+# see scripts/chart-check.sh) fails to render without one, and Trivy then skips the chart instead of scanning it, so
+# the misconfiguration gate would pass without ever looking at the Deployment. These placeholders make it render.
+helm_set=(--helm-set "image=scan/placeholder:0" --helm-set "ingress.host=scan.example.com")
 
 case "${1:-}" in
   repo)
     echo "== Report: HIGH and CRITICAL (secrets, misconfigurations, vulnerabilities)"
-    trivy fs --quiet --scanners secret,misconfig,vuln --severity HIGH,CRITICAL --exit-code 0 "${ignore[@]}" .
+    trivy fs --quiet --scanners secret,misconfig,vuln --severity HIGH,CRITICAL --exit-code 0 "${helm_set[@]}" "${ignore[@]}" .
     echo "== Gate: secrets"
     trivy fs --quiet --scanners secret --exit-code 1 "${ignore[@]}" .
     echo "== Gate: HIGH/CRITICAL misconfigurations"
-    trivy fs --quiet --scanners misconfig --severity HIGH,CRITICAL --exit-code 1 "${ignore[@]}" .
+    trivy fs --quiet --scanners misconfig --severity HIGH,CRITICAL --exit-code 1 "${helm_set[@]}" "${ignore[@]}" .
     echo "== Gate: CRITICAL vulnerabilities with a fix"
     trivy fs --quiet --scanners vuln --severity CRITICAL --ignore-unfixed --exit-code 1 "${ignore[@]}" .
     ;;
