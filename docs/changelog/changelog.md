@@ -4,6 +4,13 @@
 
 ### Changed
 
+- `hpa-demo` is deployed from a Helm chart (`apps/hpa-demo/chart`) instead of `k8s/`. **Why:** first step of moving it to ArgoCD;
+  the chart rules (`chart-check.sh`) are the same ones `dreadnought` follows. **Behavior:** the same Deployment, Service, Ingress and
+  HorizontalPodAutoscaler (no `replicas`: the autoscaler decides), now with the `Prune=false` annotation; still deployed by the `apps`
+  workflow until `argocd.yaml` is added. `load-generator.yaml` and `rbac-app-reader.yaml` moved to `apps/hpa-demo/extras/` (not deployed
+  by the pipeline, as before) and `scripts/hpa-demo.sh` reads them there. `apps-on-argocd-rules.md` no longer says `hpa-demo` must stay
+  on push (its read-only account is created by onboarding). **Constraints:** none; the live objects keep their names and labels, so the
+  next deploy updates them in place.
 - `docs/agent-rules/apps-on-argocd-rules.md`: rollback of a PRD app is now recorded as tested. **Why:** History and Rollback
   as `approver` was tried on `dreadnought-prd` (two sources) and worked. **Behavior:** documentation only; adds that a
   recreated PRD Application has an empty History and that deleting an Application by hand does not stop an app. **Constraints:** none.

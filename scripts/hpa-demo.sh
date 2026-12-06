@@ -25,7 +25,7 @@ cd "$(dirname "$0")/.."
 
 env="${HPA_DEMO_ENV:-uat}"
 ns="hpa-demo-${env}"
-k8s=apps/hpa-demo/k8s
+extras=apps/hpa-demo/extras
 # busybox:1.37 pinned by digest; same image as the load generator
 busybox="busybox@sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec"
 
@@ -36,7 +36,7 @@ case "${1:-}" in
     kubectl get namespace "${ns}" >/dev/null 2>&1 || kubectl create namespace "${ns}"
     # The dashboard's read-only account. On the author's homelab, onboarding creates it; elsewhere, create it here.
     if ! kubectl get namespace "${ns}" -o jsonpath='{.metadata.labels.homelab\.zulhardy/app}' 2>/dev/null | grep -q .; then
-      kubectl apply -n "${ns}" -f "${k8s}/rbac-app-reader.yaml"
+      kubectl apply -n "${ns}" -f "${extras}/rbac-app-reader.yaml"
     fi
     scripts/deploy.sh hpa-demo "${env}"
     ;;
@@ -47,7 +47,7 @@ case "${1:-}" in
       --overrides='{"spec":{"securityContext":{"runAsNonRoot":true,"runAsUser":65534,"seccompProfile":{"type":"RuntimeDefault"}},"containers":[{"name":"t","image":"'"${busybox}"'","command":["sh","-c","for i in 1 2 3 4 5 6 7 8 9 10; do wget -q -O- http://hpa-demo/; done"],"securityContext":{"allowPrivilegeEscalation":false,"readOnlyRootFilesystem":true,"capabilities":{"drop":["ALL"]}}}]}}'
     ;;
   load-start)
-    kubectl apply -n "${ns}" -f "${k8s}/load-generator.yaml"
+    kubectl apply -n "${ns}" -f "${extras}/load-generator.yaml"
     ;;
   watch)
     if command -v watch >/dev/null; then
@@ -57,7 +57,7 @@ case "${1:-}" in
     fi
     ;;
   load-stop)
-    kubectl delete -n "${ns}" -f "${k8s}/load-generator.yaml" --ignore-not-found
+    kubectl delete -n "${ns}" -f "${extras}/load-generator.yaml" --ignore-not-found
     ;;
   status)
     kubectl -n "${ns}" get all,ingress,hpa

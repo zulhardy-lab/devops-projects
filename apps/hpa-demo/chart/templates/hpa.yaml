@@ -2,6 +2,9 @@
 apiVersion: autoscaling/v2
 kind: HorizontalPodAutoscaler
 metadata:
+  # ArgoCD never deletes this object, even if a person ticks Prune in a manual sync (scripts/chart-check.sh).
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false
   name: hpa-demo
 spec:
   scaleTargetRef:

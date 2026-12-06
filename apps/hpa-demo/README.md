@@ -126,12 +126,12 @@ flowchart LR
 
 | Requirement | Kubernetes piece | File |
 |---|---|---|
-| Something to scale | Deployment of the demo app | [`k8s/10-deployment.yaml`](k8s/10-deployment.yaml) |
-| Load balancing inside the cluster | Service | [`k8s/20-service.yaml`](k8s/20-service.yaml) |
-| Load balancing from outside, and the dashboard's address | Ingress (Traefik, built into k3s) | [`k8s/30-ingress.yaml`](k8s/30-ingress.yaml) |
-| Scale out when busy, scale in when quiet | HorizontalPodAutoscaler: 2 to 5 pods, target 50% CPU | [`k8s/40-hpa.yaml`](k8s/40-hpa.yaml) |
-| The dashboard's view of the cluster | ServiceAccount `app-reader` + read-only Role | [`k8s/rbac-app-reader.yaml`](k8s/rbac-app-reader.yaml) (on the homelab: created by onboarding) |
-| Traffic from the command line | Load generator (2 pods sending requests in a loop) | [`k8s/load-generator.yaml`](k8s/load-generator.yaml) |
+| Something to scale | Deployment of the demo app | [`chart/templates/deployment.yaml`](chart/templates/deployment.yaml) |
+| Load balancing inside the cluster | Service | [`chart/templates/service.yaml`](chart/templates/service.yaml) |
+| Load balancing from outside, and the dashboard's address | Ingress (Traefik, built into k3s) | [`chart/templates/ingress.yaml`](chart/templates/ingress.yaml) |
+| Scale out when busy, scale in when quiet | HorizontalPodAutoscaler: 2 to 5 pods, target 50% CPU | [`chart/templates/hpa.yaml`](chart/templates/hpa.yaml) |
+| The dashboard's view of the cluster | ServiceAccount `app-reader` + read-only Role | [`extras/rbac-app-reader.yaml`](extras/rbac-app-reader.yaml) (on the homelab: created by onboarding) |
+| Traffic from the command line | Load generator (2 pods sending requests in a loop) | [`extras/load-generator.yaml`](extras/load-generator.yaml) |
 
 ## What you need
 
@@ -266,13 +266,13 @@ From an earlier version of the homelab (2 nodes, namespace `hpa-demo`, before th
 
 | What | Where | Default |
 |---|---|---|
-| Min / max pods | `minReplicas`, `maxReplicas` in [`k8s/40-hpa.yaml`](k8s/40-hpa.yaml) | 2 / 5 |
-| CPU target | `averageUtilization` in [`k8s/40-hpa.yaml`](k8s/40-hpa.yaml) | 50% |
-| How fast it scales back in | `stabilizationWindowSeconds` in [`k8s/40-hpa.yaml`](k8s/40-hpa.yaml) | 60s (Kubernetes default is 300s) |
-| CPU each pod asks for | `resources.requests.cpu` in [`k8s/10-deployment.yaml`](k8s/10-deployment.yaml). Change `CPU_REQUEST_MILLICORES` (env var) and `REQUEST_M` in [`app/static/app.js`](app/static/app.js) to match | 100m |
+| Min / max pods | `minReplicas`, `maxReplicas` in [`chart/templates/hpa.yaml`](chart/templates/hpa.yaml) | 2 / 5 |
+| CPU target | `averageUtilization` in [`chart/templates/hpa.yaml`](chart/templates/hpa.yaml) | 50% |
+| How fast it scales back in | `stabilizationWindowSeconds` in [`chart/templates/hpa.yaml`](chart/templates/hpa.yaml) | 60s (Kubernetes default is 300s) |
+| CPU each pod asks for | `resources.requests.cpu` in [`chart/templates/deployment.yaml`](chart/templates/deployment.yaml). Change `CPU_REQUEST_MILLICORES` (env var) and `REQUEST_M` in [`app/static/app.js`](app/static/app.js) to match | 100m |
 | CPU per dashboard request | `BURN_MS` env var on the Deployment, and `BURN_MS` in [`app/static/app.js`](app/static/app.js) to match | 20 ms |
 | CPU work per plain-text request | `CPU_WORK_ITERATIONS` env var on the Deployment | 1000000 |
-| Load from the command line | `replicas` in [`k8s/load-generator.yaml`](k8s/load-generator.yaml) | 2 |
+| Load from the command line | `replicas` in [`extras/load-generator.yaml`](extras/load-generator.yaml) | 2 |
 | Highest load level on the page | `max="300"` in [`app/static/index.html`](app/static/index.html) and `LEVELS` in `app.js` | 300% |
 
 ## Troubleshooting
@@ -317,8 +317,9 @@ re-applies) its namespaces (`hpa-demo-uat`, `hpa-demo-prd`), its deploy accounts
 4. **PRD** (approval done manually): the same image, a credential that only works in `hpa-demo-prd`, pods on k8s01 and k8s02,
    and a smoke test against `http://hpa-demo.192.168.0.121.nip.io`.
 
-Only the **numbered** files in `k8s/` are deployed. `load-generator.yaml` and `rbac-app-reader.yaml` aren't: the load
-test stays a manual step, and the read-only account comes from onboarding.
+The Helm chart in `chart/` is what is deployed. `extras/load-generator.yaml` and `extras/rbac-app-reader.yaml` aren't: the load
+test stays a manual step, and the read-only account comes from onboarding. The chart has no `replicas`: the autoscaler decides
+how many pods run, so a sync never resets the count.
 
 ## Security choices
 
