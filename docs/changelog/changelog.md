@@ -14,7 +14,9 @@
   required) and runs from `unit-test.sh`, so in the PR checks and the `apps` workflow without changing them.
   **Constraints:** an app has `k8s/` or `chart/`, never both (`changed-apps.sh` and `deploy.sh` refuse); no `Secret` in
   a chart; Helm 4.3.2 pinned by checksum (`scripts/lib/install-helm.sh`, the version ArgoCD v3.6.4 bundles). No
-  workflow, secret or platform change. ArgoCD itself is not involved yet.
+  workflow, secret or platform change. ArgoCD itself is not involved yet. `scripts/security-scan.sh` gives Trivy
+  placeholder `image` and `ingress.host` values (`--helm-set`) so it can render the charts; without them Trivy skips a
+  chart that requires `image`, and the misconfiguration gate would stop looking at the Deployment.
 
 ### Changed
 
