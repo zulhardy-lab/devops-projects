@@ -58,6 +58,7 @@ deploying, and through the Ingress after.
 | `STREAK_TIMEZONE` | `UTC` | the day boundary for day streaks and the daily challenge |
 | `TRUST_CLOUDFLARE` | `false` | `true` behind Cloudflare: rate limits use `CF-Connecting-IP` |
 | `LOG_LEVEL` | `INFO` | |
+| `RUN_PREPARE` | unset | `1` (with `DATABASE_URL`): migrate and sync the question files before starting, for hosts with no init step such as a free Render web service. Not set on Kubernetes, where the initContainer does it |
 | `LTQ_CONTENT_DIR` | `app/content` | where the question files are read from |
 
 The app trusts exactly **one** reverse proxy in front of it (the Ingress controller): it takes the client address,

@@ -56,5 +56,14 @@ def test_entrypoint_uses_one_worker_without_database():
     assert "--workers 2 " in _entrypoint_command({"DATABASE_URL": "postgresql+psycopg://u:p@db/x"})
 
 
+def test_entrypoint_runs_prepare_only_when_asked_and_a_database_exists():
+    db = {"DATABASE_URL": "postgresql+psycopg://u:p@db/x"}
+    assert "ltq prepare" not in _entrypoint_command(db)
+    assert "ltq prepare" not in _entrypoint_command({"RUN_PREPARE": "1"})  # no database: nothing to prepare
+    lines = _entrypoint_command({**db, "RUN_PREPARE": "1"}).splitlines()
+    assert lines[0] == "flask --app wsgi ltq prepare"
+    assert lines[1].startswith("gunicorn ")
+
+
 def test_unknown_path_404(client):
     assert client.get("/does-not-exist").status_code == 404
