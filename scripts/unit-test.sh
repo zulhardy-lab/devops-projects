@@ -8,6 +8,9 @@ cd "$(dirname "$0")/.."
 app="${1:?usage: unit-test.sh APP}"
 t="apps/${app}/tests"
 
+# An app deployed from a Helm chart: the chart must pass the manifest rules before its own tests run.
+if [ -d "apps/${app}/chart" ]; then bash scripts/chart-check.sh "${app}"; fi
+
 if [ -x "${t}/unit.sh" ]; then
   "${t}/unit.sh"
 elif compgen -G "${t}/test_*.py" >/dev/null; then

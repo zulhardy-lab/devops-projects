@@ -6,7 +6,8 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 echo "== yamllint =="
-yamllint -d relaxed .
+# Chart templates hold Helm's {{ }} and are not YAML until rendered: scripts/chart-check.sh checks the rendered output.
+yamllint -d "{extends: relaxed, ignore: ['apps/*/chart/templates/']}" .
 
 echo "== shellcheck =="
 command -v shellcheck >/dev/null || { echo "shellcheck not installed" >&2; exit 1; }
