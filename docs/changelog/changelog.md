@@ -4,6 +4,12 @@
 
 ### Changed
 
+- `linux-quiz` `entrypoint.sh`: new optional `RUN_PREPARE=1`. **Why:** a host with no init step (a free Render web service with a
+  Neon database) started gunicorn on an empty database and every page returned 500 (`relation "categories" does not exist`).
+  **Behavior:** with `RUN_PREPARE=1` and `DATABASE_URL` set, the container runs `flask --app wsgi ltq prepare` (migrations and question sync,
+  under the same advisory lock) before gunicorn, and does not start if it fails. Unset by default, so the image, the cluster Deployment
+  (its initContainer already prepares) and CI are unchanged. **Constraints:** none.
+
 - `hpa-demo` is deployed by ArgoCD: `apps/hpa-demo/argocd.yaml` (opt-in marker) added. **Why:** step 2 of moving it, after the chart (#52)
   and the seeded image tags (`devops-projects-env`, `uat/hpa-demo/image.yaml`, `prd/hpa-demo/image.yaml`). **Behavior:** after the merge
   the ApplicationSet creates `hpa-demo-uat` (syncs and heals by itself) and `hpa-demo-prd` (waits for `approver` to press Sync); the `apps`

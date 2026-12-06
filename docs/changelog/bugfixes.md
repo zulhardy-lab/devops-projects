@@ -22,6 +22,16 @@
 
 ### linux-quiz
 
+#### Hosted without an init step, the app returned 500 on an empty database (2026-12-06)
+
+- **Problem:** the first deploy to a free Render web service with a new Neon database was live but every page returned 500:
+  `psycopg.errors.UndefinedTable: relation "categories" does not exist`.
+- **Root cause:** only the Kubernetes Deployment runs `flask --app wsgi ltq prepare` (as an initContainer). The image's `entrypoint.sh` just
+  started gunicorn, so nothing created the tables or loaded the questions. Render's Docker Command field runs without a shell, so
+  `prepare && entrypoint.sh` could not be chained there.
+- **Fix:** `entrypoint.sh` runs `prepare` first when `RUN_PREPARE=1` and `DATABASE_URL` are set; test added in `test_app_factory.py`.
+- **Regression risk:** low; off unless `RUN_PREPARE=1`, so the cluster and CI paths are unchanged.
+
 The first entry is from its first UAT deploy; the rest were found before it was deployed, during its content batches and
 its final review.
 
