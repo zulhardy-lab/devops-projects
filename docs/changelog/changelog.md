@@ -26,6 +26,9 @@
 
 ### Added
 
+- `docs/STOP-AN-APP.md`: how to stop an app from deploying, by push or by ArgoCD (rename `argocd.yaml` to `argocd.yaml.disable` and add
+  `deploy.disabled`), what keeps running, and how to start again. **Why:** the two files interact (renaming alone hands the app to the push
+  pipeline), which was not written down in one place. **Behavior:** documentation only. **Constraints:** none.
 - `dreadnought` is deployed by ArgoCD: `apps/dreadnought/argocd.yaml` (opt-in marker), `Prune=false` on its chart
   objects, and `deployable-by push|argocd` in `scripts/changed-apps.sh`. **Why:** step 3 of the ArgoCD co-existence design;
   apps choose one deploy method and the others keep the push pipeline. **Behavior:** after the merge `dreadnought` is no longer
