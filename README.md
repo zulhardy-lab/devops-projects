@@ -161,7 +161,8 @@ deploy again later, merge any change to the app (or run the `apps` workflow by h
 ✅ The UAT smoke test passes, and the app answers at its UAT address.
 
 **Switching deploys off and on:** add `apps/<name>/deploy.disabled` (with a short note why) to stop deploying; delete
-it to start again. Do either in a pull request. Whatever is already running stays as it is.
+it to start again. Do either in a pull request. Whatever is already running stays as it is. For an app deployed by ArgoCD
+see [`docs/STOP-AN-APP.md`](docs/STOP-AN-APP.md) (rename `argocd.yaml` as well).
 
 ## Rules for your Kubernetes files
 
