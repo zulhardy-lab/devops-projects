@@ -1,0 +1,5 @@
+apiVersion: v2
+name: hpa-demo
+description: Load balancing and autoscaling demo (a small web app, its Service, Ingress and HorizontalPodAutoscaler)
+type: application
+version: 0.1.0

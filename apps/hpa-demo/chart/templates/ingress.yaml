@@ -1,14 +1,17 @@
 # Load balancing from outside: Traefik (built into k3s) receives traffic on port 80 of every VM
 # and forwards it to the Service.
-# scripts/deploy.sh replaces APP_INGRESS_HOST (homelab: hpa-demo.192.168.0.120.nip.io in UAT, .121 in PRD). Traefik is built into k3s.
+# The host is the environment's address (values-uat.yaml / values-prd.yaml). Traefik is built into k3s.
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
+  # ArgoCD never deletes this object, even if a person ticks Prune in a manual sync (scripts/chart-check.sh).
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false
   name: hpa-demo
 spec:
   ingressClassName: traefik
   rules:
-    - host: APP_INGRESS_HOST
+    - host: {{ .Values.ingress.host }}
       http:
         paths:
           - path: /

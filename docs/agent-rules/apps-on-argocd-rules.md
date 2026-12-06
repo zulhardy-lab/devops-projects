@@ -36,7 +36,8 @@ revisions of the same repository. Never move them into `devops-projects`.
   has no equivalent of the generated-secrets step. A Secret the platform or an operator creates (for example
   CloudNativePG's `<app>-pg-app`) is fine. An app that needs its own generated Secret stays on push for now.
 - It may not need anything the `apps` project refuses: cluster-scoped objects, Namespaces, RBAC, Secrets.
-  `hpa-demo` (RBAC) and `linux-quiz` (database cluster plus generated Secret) stay on push.
+  `linux-quiz` (database cluster plus generated Secret) stays on push until checked. `hpa-demo`'s read-only account
+  (ServiceAccount, Role) is created by onboarding, not by the chart, so it can use ArgoCD.
 - An app uses **one** method. Never `kubectl apply` an ArgoCD app by hand: UAT undoes it, PRD turns OutOfSync.
 
 ## Steps for a new ArgoCD app
