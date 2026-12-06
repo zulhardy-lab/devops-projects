@@ -4,6 +4,12 @@
 
 ### Changed
 
+- `hpa-demo` is deployed by ArgoCD: `apps/hpa-demo/argocd.yaml` (opt-in marker) added. **Why:** step 2 of moving it, after the chart (#52)
+  and the seeded image tags (`devops-projects-env`, `uat/hpa-demo/image.yaml`, `prd/hpa-demo/image.yaml`). **Behavior:** after the merge
+  the ApplicationSet creates `hpa-demo-uat` (syncs and heals by itself) and `hpa-demo-prd` (waits for `approver` to press Sync); the `apps`
+  workflow still builds and onboards it but no longer deploys it. The live objects are adopted in place (same names, labels, namespaces).
+  **Constraints:** `scripts/hpa-demo.sh deploy` is for your own cluster only; on the homelab never `kubectl apply` this app by hand.
+
 - `hpa-demo` is deployed from a Helm chart (`apps/hpa-demo/chart`) instead of `k8s/`. **Why:** first step of moving it to ArgoCD;
   the chart rules (`chart-check.sh`) are the same ones `dreadnought` follows. **Behavior:** the same Deployment, Service, Ingress and
   HorizontalPodAutoscaler (no `replicas`: the autoscaler decides), now with the `Prune=false` annotation; still deployed by the `apps`

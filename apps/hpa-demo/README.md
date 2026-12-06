@@ -320,6 +320,8 @@ re-applies) its namespaces (`hpa-demo-uat`, `hpa-demo-prd`), its deploy accounts
 The Helm chart in `chart/` is what is deployed. `extras/load-generator.yaml` and `extras/rbac-app-reader.yaml` aren't: the load
 test stays a manual step, and the read-only account comes from onboarding. The chart has no `replicas`: the autoscaler decides
 how many pods run, so a sync never resets the count.
+On the homelab ArgoCD deploys it (`argocd.yaml`: UAT syncs by itself, PRD waits for a person to press Sync), so use
+`scripts/hpa-demo.sh deploy` only on your own cluster; never apply this app to the homelab by hand.
 
 ## Security choices
 
