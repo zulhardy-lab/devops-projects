@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+### Added
+
+- Apps can deploy from a Helm chart (`apps/<app>/chart/`) instead of plain manifests (`k8s/`); `dreadnought` is the
+  first. **Why:** first step towards deploying some apps with ArgoCD while the others keep the push pipeline
+  (`docs/superpowers/specs/2026-12-06-argocd-coexisting-deploy-design.md`): one chart, two possible deployers.
+  **Behavior:** `scripts/deploy.sh` renders the chart with `helm template` (values `image` and `ingress.host` passed
+  in) and applies it to the same namespace; what runs in UAT and PRD is unchanged (the rendered objects were compared
+  with the old manifests: identical). `scripts/chart-check.sh` checks the rendered chart against the manifest rules
+  (allowed kinds, no Secret, no namespace, 2+ replicas spread over the workers, host from `scripts/lib/envs.sh`, image
+  required) and runs from `unit-test.sh`, so in the PR checks and the `apps` workflow without changing them.
+  **Constraints:** an app has `k8s/` or `chart/`, never both (`changed-apps.sh` and `deploy.sh` refuse); no `Secret` in
+  a chart; Helm 4.3.2 pinned by checksum (`scripts/lib/install-helm.sh`, the version ArgoCD v3.6.4 bundles). No
+  workflow, secret or platform change. ArgoCD itself is not involved yet.
+
 ### Changed
 
 - Apps are reached at floating IPs: UAT `<app>.192.168.0.120.nip.io`, PRD `<app>.192.168.0.121.nip.io` (was
