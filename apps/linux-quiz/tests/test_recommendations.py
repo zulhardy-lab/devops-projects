@@ -1,6 +1,6 @@
 """What to play next, the learning path and the daily challenge (plan Task 9)."""
 from collections import Counter
-from datetime import date
+from datetime import date, datetime, timedelta, timezone
 
 from helpers import give_progress, make_user, sync_real_content
 from linux_quiz.extensions import db
@@ -40,6 +40,38 @@ def test_recommend_retries_failed_when_nothing_new(app):
             else:
                 give_progress(user, q, "solved", 150)
         assert recommendations.recommend_next(user).slug == "memory-slow-website"
+
+
+def test_recommend_does_not_repeat_while_unattempted_remain(app):
+    """Failing or skipping every question must walk through the bank, not loop on an easy one already failed."""
+    with app.app_context():
+        sync_real_content()
+        user = make_user()
+        seen = []
+        for _ in range(25):
+            question = recommendations.recommend_next(user)
+            assert question.slug not in seen, f"{question.slug} came back after {seen}"
+            seen.append(question.slug)
+            give_progress(user, question, "failed", 0)
+
+
+def test_recommend_rotates_retries_when_all_attempted(app):
+    """With every question tried and none solved, 'Next' must not serve the question just finished."""
+    with app.app_context():
+        sync_real_content()
+        user = make_user()
+        for q in db.session.query(Question).all():
+            give_progress(user, q, "skipped", 0)
+        rows = {q.id: p for p, q in recommendations.best_results(user)}
+        base = datetime(2026, 1, 1, tzinfo=timezone.utc)
+        for n, p in enumerate(rows.values()):
+            p.last_attempted_at = base + timedelta(minutes=n)
+        previous = None
+        for step in range(len(rows)):
+            question = recommendations.recommend_next(user)
+            assert question.slug != previous
+            previous = question.slug
+            rows[question.id].last_attempted_at = base + timedelta(days=1, minutes=step)  # as if just skipped
 
 
 def test_recommend_none_when_all_solved(app):

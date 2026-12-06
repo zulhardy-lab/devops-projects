@@ -22,6 +22,17 @@
 
 ### linux-quiz
 
+#### Next question repeated after about five questions (2026-12-06)
+- **Problem:** on Render (database on Neon) the same question came back after about five questions.
+- **Problem (clarified):** after skipping or escalating 5 questions, the next one could not be skipped or escalated: it came back every
+  time, and only a correct answer moved on.
+- **Root cause:** `recommendations.recommend_next` sorted by `(difficulty, already attempted, slug)`. Once the easy questions of the
+  weakest category were all attempted, the first failed or skipped one won every time, so "Next question" served it again; a correct
+  answer was the only way to drop it from the unsolved list. Nothing to do with Render or Neon.
+- **Fix:** never-attempted questions first (weakest category that has one); when all are attempted, the one attempted longest ago.
+  Added `test_recommend_does_not_repeat_while_unattempted_remain` and `test_recommend_rotates_retries_when_all_attempted`.
+- **Regression risk:** low; only the order of the suggested question changes. Both new tests fail on the old code and pass now; the full suite passes except two `entrypoint.sh` tests that need `sh` and cannot run on Windows.
+
 #### Hosted without an init step, the app returned 500 on an empty database (2026-12-06)
 
 - **Problem:** the first deploy to a free Render web service with a new Neon database was live but every page returned 500:
