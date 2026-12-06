@@ -69,7 +69,7 @@ in Git too (in its `apps/<app>/chart/` folder). GitHub does not deploy, promote 
 How the new image tag gets into ArgoCD (owner chose option 1 on 2026-12-06):
 
 1. **Image Updater, Git write-back (chosen).** Tags change as commits on `env/*` branches: Git stays the record, and
-   ArgoCD history matches Git. Costs one deploy key and a new component.
+   ArgoCD history matches Git. Costs one Git credential (a GitHub App) and a new component.
 2. Image Updater, in-cluster only: no Git credential, but Git no longer says which image runs. Fallback if (1)
    cannot work with our Application layout (see *Spike*).
 3. CI commits the tag from a workflow: needs GitHub approval jobs, i.e. GitHub deploying. Rejected by the owner's
@@ -148,7 +148,7 @@ multi-source Application. If not, fall back to option 2, and ask the owner again
 
 | What | Used by | Scope | Where it lives |
 |---|---|---|---|
-| Deploy key (SSH, write) for `devops-projects` | Image Updater | Repo-wide by GitHub's design, so **limited by a ruleset**: only this key may push `env/*`; it is not allowed on `main`, so it cannot change code or charts | Secret `argocd/git-creds`, created with `kubectl`; rotate yearly |
+| GitHub App (installed only on `devops-projects`; permission `Contents: read and write`) | Image Updater | Repo-wide by GitHub's design, so **limited by a ruleset**: only this App may push `env/*`; it is not in `main`'s bypass list, so it cannot change code or charts. Its tokens last one hour; only its private key is long-lived | Secret `argocd/git-creds` (`githubAppID`, `githubAppInstallationID`, `githubAppPrivateKey`), created with `kubectl`; rotate the key yearly |
 | `approver` password | The owner | ArgoCD role above | The owner's password manager |
 | GHCR pull token | Image Updater | **Only if** the package is private. Pods already pull the images without a pull secret, so it is probably public: checked at build time | n/a if public |
 
@@ -184,7 +184,7 @@ with Git write-back, sync `retry`, `ignoreDifferences`, RBAC with a restricted a
    to UAT and PRD behaves as before.
 2. **private-homelab:** **spike** (Image Updater write-back with a multi-source Application, in a throwaway
    Application), then AppProject, ApplicationSet, Image Updater, the `approver` account, docs. The owner creates the
-   `env/*` branches, the ruleset and the deploy key. *Verify:* no Application appears yet (no `argocd.yaml`); the
+   `env/*` branches, the ruleset and the GitHub App. *Verify:* no Application appears yet (no `argocd.yaml`); the
    project refuses a `Secret` and a `kube-system` destination in a dry run; the key can push `env/uat` and cannot push
    `main`.
 3. **devops-projects:** `apps/dreadnought/argocd.yaml`, `deployable-by` in `changed-apps.sh` and `apps.yml`, README
@@ -201,15 +201,15 @@ with Git write-back, sync `retry`, `ignoreDifferences`, RBAC with a restricted a
 4. History and Rollback on `dreadnought-prd` returns it to the previous image.
 5. Deleting `argocd.yaml` returns the app to push with no manifest change and no restart.
 6. `hpa-demo`, `linux-quiz` and `profile-page` behave exactly as before.
-7. The deploy key cannot push to `main`; no secret value is in Git; `apps.yml` has no new secret.
+7. The GitHub App cannot push to `main`; no secret value is in Git; `apps.yml` has no new secret.
 
 ## Risks and limits
 
 - **Memory.** Image Updater is one more pod on 2 GB workers. Before step 2, the owner provides `kubectl top nodes`
   and the node allocation, and the sum must still fit with one worker lost (as `apps-with-db-ha-rules.md` requires).
 - **Single ArgoCD controller / Redis.** A node loss pauses syncs about a minute; running apps are unaffected.
-- **The deploy key is repo-wide at GitHub's level.** Only the ruleset keeps it off `main`: verify it in step 2 and
-  after any ruleset edit. Rotate it.
+- **The GitHub App can write to the whole repository at GitHub's level.** Only the ruleset keeps it off `main`: verify it in step 2 and
+  after any ruleset edit. Rotate its private key.
 - **Shared `approver` login, no SSO.** A Sync leaves no per-person record. Git (the `env/prd` commit) records what
   changed, not who pressed Sync. A forgotten Sync leaves PRD OutOfSync, visible but not alerted.
 - **ArgoCD's controller is powerful.** The AppProject whitelist is the only limit on what a chart may create; review
