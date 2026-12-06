@@ -31,6 +31,10 @@ ns="${app}-${env}"
 dir="apps/${app}/k8s"
 chart="apps/${app}/chart"
 [ -d "${dir}" ] || [ -d "${chart}" ] || { echo "${dir} (or ${chart}) not found" >&2; exit 1; }
+if [ -f "apps/${app}/argocd.yaml" ]; then
+  echo "apps/${app} is deployed by ArgoCD (apps/${app}/argocd.yaml): never apply it from here (UAT would undo it, PRD would turn OutOfSync)" >&2
+  exit 1
+fi
 [ ! -d "${dir}" ] || [ ! -d "${chart}" ] || { echo "apps/${app} has both k8s/ and chart/ (use one)" >&2; exit 1; }
 
 image="${APP_IMAGE:-}"

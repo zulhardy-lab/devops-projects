@@ -60,6 +60,9 @@ case "${1:-}" in
     if [ -f "apps/${app}/deploy.disabled" ]; then
       echo "Deploying ${app} is switched off (apps/${app}/deploy.disabled). Not deploying." >&2; exit 1
     fi
+    if [ -f "apps/${app}/argocd.yaml" ]; then
+      echo "apps/${app} is deployed by ArgoCD (apps/${app}/argocd.yaml). Not deploying it from here." >&2; exit 1
+    fi
     if [ "${env}" = "prd" ]; then echo "== Approval gate"; require_protected_environment prd; fi
     echo "== OpenBao login (projects-${env})"; openbao_login "projects-${env}"
     openbao_k8s_token "${env}-deployer" "${app}-${env}" "${work}/deployer.jwt"

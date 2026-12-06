@@ -4,6 +4,16 @@
 
 ### Added
 
+- `dreadnought` is deployed by ArgoCD: `apps/dreadnought/argocd.yaml` (opt-in marker), `Prune=false` on its chart
+  objects, and `deployable-by push|argocd` in `scripts/changed-apps.sh`. **Why:** step 3 of the ArgoCD co-existence design;
+  apps choose one deploy method and the others keep the push pipeline. **Behavior:** after the merge `dreadnought` is no longer
+  deployed by the `apps` workflow: the workflow still tests, scans, builds and onboards it, then ArgoCD deploys UAT by
+  itself and PRD waits for a person to press Sync as `approver`. `onboarded` outputs `ready_push` and the deploy jobs use
+  it, so only push apps are deployed there. `deploy.sh` and `ci-apps.sh deploy` refuse an app with `argocd.yaml`.
+  **Constraints:** `chart-check.sh` requires `argocd.yaml` to be exactly `app: <folder>`, not beside `deploy.disabled`, a
+  chart to exist, and every rendered object to carry `argocd.argoproj.io/sync-options: Prune=false`. Needs the
+  private-homelab ArgoCD apps change applied and `uat/` and `prd/dreadnought/image.yaml` in `devops-projects-env`. README section
+  "Deploying with ArgoCD". Tests: `changed-apps-test.sh`, `chart-check-test.sh`, `deploy-chart-test.sh`.
 - `docs/agent-rules/apps-on-argocd-rules.md`, listed in `AGENTS.md`: the steps for a new app (or an app moved) that ArgoCD
   deploys instead of the `apps` workflow. **Purpose:** future ArgoCD apps are built the same way without re-deriving the
   design. **Behavior:** covers what an ArgoCD app may and may not be, the chart rules, the config repo

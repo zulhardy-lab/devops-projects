@@ -14,7 +14,10 @@ source scripts/lib/install-helm.sh
 
 app="${1:?usage: chart-check.sh APP}"
 chart="apps/${app}/chart"
-[ -d "${chart}" ] || { echo "FAIL: ${chart} not found" >&2; exit 1; }
+if [ ! -d "${chart}" ]; then
+  if [ -f "apps/${app}/argocd.yaml" ]; then echo "FAIL: apps/${app}/argocd.yaml needs apps/${app}/chart (an ArgoCD app is deployed from a chart)" >&2; else echo "FAIL: ${chart} not found" >&2; fi
+  exit 1
+fi
 install_helm >/dev/null
 
 work="$(mktemp -d)"
@@ -26,6 +29,20 @@ fail() { echo "FAIL: $*" >&2; failures=$((failures + 1)); }
 allowed_kinds="Deployment StatefulSet Service ConfigMap PersistentVolumeClaim Ingress HorizontalPodAutoscaler Job Cluster"
 image="ghcr.io/zulhardy-lab/${app}:sha-0000000000000000000000000000000000000000"
 
+# An app deployed by ArgoCD (apps/APP/argocd.yaml): the file says exactly "app: APP" (the ApplicationSet takes the name
+# from the folder, so the file only has to exist, but anything else in it would suggest it configures something), it is
+# never next to deploy.disabled (that stops the push pipeline, not ArgoCD), and every object of its chart carries
+# argocd.argoproj.io/sync-options: Prune=false (ArgoCD never deletes it, even if a person ticks Prune in a manual sync).
+argocd=0
+if [ -f "apps/${app}/argocd.yaml" ]; then
+  argocd=1
+  if [ "$(grep -vE '^[[:space:]]*(#|$)' "apps/${app}/argocd.yaml" | tr -d '\r')" != "app: ${app}" ]; then
+    fail "apps/${app}/argocd.yaml must contain exactly 'app: ${app}'"
+  fi
+  if [ -f "apps/${app}/deploy.disabled" ]; then
+    fail "apps/${app} has argocd.yaml and deploy.disabled: ArgoCD would still deploy it (delete argocd.yaml to stop it)"
+  fi
+fi
 if [ -d "apps/${app}/k8s" ]; then fail "apps/${app} has both k8s/ and chart/ (use one)"; fi
 chart_name="$(sed -n 's/^name:[[:space:]]*//p' "${chart}/Chart.yaml" | head -1)"
 [ "${chart_name}" = "${app}" ] || fail "chart name '${chart_name}' in ${chart}/Chart.yaml must equal the folder name '${app}'"
@@ -59,6 +76,20 @@ for env in uat prd; do
   fi
   if grep -qE '^[[:space:]]*(nodeSelector|nodeName):' "${out}"; then
     fail "renders a nodeSelector or nodeName (${env}): nothing is pinned to a node"
+  fi
+
+  if [ "${argocd}" = 1 ]; then
+    awk '
+      function end_doc() { if (kind != "" && !pruned) printf "%s\n", kind; kind = ""; pruned = 0; meta = 0 }
+      /^---/ { end_doc(); next }
+      /^kind: / { kind = $2 }
+      /^metadata:/ { meta = 1; next }
+      /^[^ #]/ { meta = 0 }
+      meta && /^[[:space:]]+argocd\.argoproj\.io\/sync-options:.*Prune=false/ { pruned = 1 }
+      END { end_doc() }' "${out}" > "${work}/prune.out"
+    while read -r kind; do
+      fail "${kind} has no metadata annotation argocd.argoproj.io/sync-options: Prune=false (${env}): an ArgoCD app's objects are never pruned"
+    done < "${work}/prune.out"
   fi
 
   # Every Deployment: at least 2 replicas (unless a HorizontalPodAutoscaler decides) and spread over the workers.

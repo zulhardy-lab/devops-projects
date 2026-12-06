@@ -29,6 +29,7 @@ mkdir -p "${work}/repo/apps/legacy/k8s" "${work}/repo/apps/noingress/k8s"
 cp -r "${repo}/scripts" "${work}/repo/scripts"
 cp -r "${repo}/apps/dreadnought" "${work}/repo/apps/dreadnought"
 rm -rf "${work}/repo/apps/dreadnought/app"  # no Dockerfile: the image comes only from APP_IMAGE
+rm -f "${work}/repo/apps/dreadnought/argocd.yaml"  # these cases deploy by push; the ArgoCD case adds it back
 printf 'kind: Deployment\nmetadata:\n  name: APP_NAME\nspec:\n  template:\n    spec:\n      containers:\n        - image: APP_IMAGE\n' \
   > "${work}/repo/apps/legacy/k8s/10-deployment.yaml"
 printf 'kind: Ingress\nspec:\n  rules:\n    - host: APP_INGRESS_HOST\n' > "${work}/repo/apps/legacy/k8s/30-ingress.yaml"
@@ -48,6 +49,15 @@ deploy() {
 }
 lacks() { ! grep -q -- "$1" "$2"; }  # lacks PATTERN FILE: PATTERN does not appear in FILE
 count_applies() { grep -c '^ARGS apply' "${FAKE_LOG}" || true; }
+
+# --- An app that ArgoCD deploys is never applied from here (UAT would undo it, PRD would turn OutOfSync)
+printf 'app: dreadnought
+' > apps/dreadnought/argocd.yaml
+refuses() { ! deploy dreadnought uat; }
+check "ArgoCD app: deploy.sh refuses" refuses
+check "ArgoCD app: the refusal says why" grep -qF "is deployed by ArgoCD" "${work}/deploy.out"
+check "ArgoCD app: nothing was applied" test "$(count_applies)" -eq 0
+rm -f apps/dreadnought/argocd.yaml
 
 # --- A chart app
 check "chart app: deploy.sh succeeds" deploy dreadnought uat

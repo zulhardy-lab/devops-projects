@@ -7,12 +7,12 @@ these steps for any app that is asked to "deploy with ArgoCD" or "use GitOps". E
 the `apps` workflow pushes it with `kubectl apply`, and this file does not apply.
 
 Design and reasons: `docs/superpowers/specs/2026-12-06-argocd-coexisting-deploy-design.md`. `apps/dreadnought` is the
-reference chart (step 3 of that design makes it the first ArgoCD app).
+reference chart and the first ArgoCD app.
 
-**Status when this was written (2026-12-06):** the platform side (the ArgoCD project `apps`, the ApplicationSet,
-Image Updater, the config repo) is built in private-homelab (`docs/ARGOCD.md`, "Phase 2: apps"), and the opt-in
-mechanism (`argocd.yaml`, `changed-apps.sh deployable-by`) is step 3 here. Before relying on this file, check both are
-merged and applied: `kubectl -n argocd get applicationset apps` exists, and `scripts/changed-apps.sh` knows
+**Status (2026-12-06):** the platform side (the ArgoCD projects `apps-uat` and `apps-prd`, the ApplicationSet, Image Updater,
+the config repo) is built in private-homelab (`docs/ARGOCD.md`, "Phase 2: apps"), and the opt-in mechanism
+(`argocd.yaml`, `changed-apps.sh deployable-by`) is here, with `dreadnought` as the first ArgoCD app. Before relying on
+this file, check both are applied: `kubectl -n argocd get applicationset apps` exists, and `scripts/changed-apps.sh` knows
 `deployable-by`. If not, the app can only use the push method.
 
 ## How an ArgoCD app is deployed
@@ -47,7 +47,8 @@ revisions of the same repository. Never move them into `devops-projects`.
 3. **Write the chart** so `scripts/chart-check.sh` passes: chart name equals the folder name; `image` is a required value
    with no default (`required "..." .Values.image`); the Ingress host comes from the value `ingress.host`; at least 2
    replicas spread over the workers (`topologySpreadConstraints`, `kubernetes.io/hostname`, `DoNotSchedule`); no `Secret`,
-   no `namespace:`, no `nodeSelector`; only the allowed kinds; `values-uat.yaml` and `values-prd.yaml` exist.
+   no `namespace:`, no `nodeSelector`; only the allowed kinds; `values-uat.yaml` and `values-prd.yaml` exist; every object
+   has the metadata annotation `argocd.argoproj.io/sync-options: Prune=false` (checked once `argocd.yaml` exists).
 4. **Open the PR.** CI renders the chart for both environments and builds the image. Merge. The first merge builds and
    pushes the image but deploys nothing yet: there is no `argocd.yaml`.
 5. **Seed the config repo.** In `devops-projects-env`, add `uat/<app>/image.yaml` and `prd/<app>/image.yaml`, each one
@@ -64,9 +65,11 @@ revisions of the same repository. Never move them into `devops-projects`.
 
 - **A new build** reaches UAT by itself. PRD shows OutOfSync: read the diff, compare the tag with the one UAT runs,
   then Sync as `approver`. PRD gets the newest build, which is not always the one UAT ran.
+- **Sync dialog on PRD:** leave Prune, Force and Replace unticked (and the chart's `Prune=false` annotation backs that up).
 - **A chart change** (merged to `main`) also shows as OutOfSync in PRD and syncs in UAT.
-- **Roll back PRD** with History and Rollback in ArgoCD (instant). Then make Git agree: revert the tag commit in the
-  config repo. To roll back UAT, use Git (auto-sync is on, so the button is off). For a bad *build*, revert the code on `main`.
+- **Roll back PRD** with History and Rollback in ArgoCD (it should work for `approver`; not yet tried on a two-source
+  Application, so try it once on `dreadnought`). Then make Git agree: revert the tag commit in the
+  config repo (a pull request there). To roll back UAT, use Git (auto-sync is on, so the button is off). For a bad *build*, revert the code on `main`.
 - **Stop the app from deploying.** Delete `apps/<app>/argocd.yaml` (a PR): the app returns to the push pipeline, the
   Applications go away, and the workloads keep running. `deploy.disabled` still stops everything.
 
