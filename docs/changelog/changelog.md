@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Changed
+
+- `apps/dreadnought/app/Dockerfile`: one comment line, no runtime change. **Why:** gives `dreadnought` a new image tag to test the
+  ArgoCD flow end to end (Image Updater commit, UAT auto-sync, PRD OutOfSync, Sync as `approver`, then History and Rollback).
+  **Behavior:** the `apps` workflow builds the image but does not deploy it (ArgoCD app). **Constraints:** none.
+
 ### Added
 
 - `dreadnought` is deployed by ArgoCD: `apps/dreadnought/argocd.yaml` (opt-in marker), `Prune=false` on its chart
