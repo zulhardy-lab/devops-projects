@@ -43,7 +43,7 @@ real players).
 | `app/static/js/ui.js` | The screens |
 | `app/static/index.html`, `app.css` | The ship drawing and the look |
 | `app/server.py`, `app/Dockerfile` | Serves the files, and the container image |
-| `k8s/` | Deployment, Service and Ingress |
+| `chart/` | Helm chart: Deployment, Service and Ingress. The deploy renders it with `helm template`; `values-uat.yaml` and `values-prd.yaml` hold the address of each environment |
 | `tests/` | Rule tests (including 2,000 random runs), server tests and the integration test |
 
 ## Where the demo differs from the paper test

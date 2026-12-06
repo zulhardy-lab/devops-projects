@@ -1,0 +1,5 @@
+apiVersion: v2
+name: dreadnought
+description: The Dreadnought browser game (a static site with a tiny Python server)
+type: application
+version: 0.1.0

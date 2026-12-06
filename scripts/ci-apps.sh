@@ -68,7 +68,7 @@ case "${1:-}" in
 
     echo "== Smoke test (${env})"
     host="$(env_host "${app}" "${env}")"; ip="$(env_node_ip "${env}")"
-    if ! compgen -G "apps/${app}/k8s/[0-9][0-9]-*ingress*.yaml" >/dev/null; then
+    if ! app_has_ingress "${app}"; then
       echo "${app} has no Ingress: nothing reachable from outside to smoke-test."
     elif [ -x "apps/${app}/tests/integration.sh" ]; then
       # Wait for the app itself, not just for Traefik. On an app's first deploy Traefik answers with its own pages

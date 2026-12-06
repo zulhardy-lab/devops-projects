@@ -22,3 +22,9 @@ env_node_ip() {
 
 # env_host APP ENV -> the app's Ingress host name in that environment
 env_host() { echo "$1.$(env_node_ip "$2").nip.io"; }
+
+# app_has_ingress APP -> succeeds if the app has an Ingress: a numbered k8s/ manifest with "ingress" in its name, or a
+# chart template with "ingress" in its name. (Run from the repository root.)
+app_has_ingress() {
+  compgen -G "apps/$1/k8s/[0-9][0-9]-*ingress*.yaml" > /dev/null || compgen -G "apps/$1/chart/templates/*ingress*.yaml" > /dev/null
+}

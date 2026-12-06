@@ -1,4 +1,4 @@
-# scripts/deploy.sh replaces APP_INGRESS_HOST with the UAT or PRD address. Traefik is built into k3s.
+# The host is the environment's address (values-uat.yaml / values-prd.yaml). Traefik is built into k3s.
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
@@ -6,7 +6,7 @@ metadata:
 spec:
   ingressClassName: traefik
   rules:
-    - host: APP_INGRESS_HOST
+    - host: {{ .Values.ingress.host }}
       http:
         paths:
           - path: /

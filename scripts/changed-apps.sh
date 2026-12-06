@@ -8,14 +8,34 @@
 # Switching deploys off for an app: add the file apps/NAME/deploy.disabled (its text says why). The app is
 # still tested, scanned and built, but not onboarded and not deployed to DEV or PRD. Delete the file to switch
 # deploying back on.
-# An "app" is any folder apps/NAME that has a k8s/ folder.
+# An "app" is any folder apps/NAME that has a k8s/ folder (plain manifests) or a chart/ folder (Helm chart).
+# Having both is an error: it would be unclear which one gets deployed.
 # If shared pipeline files changed (scripts/, .github/, .trivyignore), every app is rebuilt/redeployed. Other files
 # outside apps/ (README.md, AGENTS.md, docs/, .gitignore) don't affect any app, so they don't pull other apps in.
 # Deleted apps are ignored: removing a running app is a manual, irreversible step.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-all_apps() { for d in apps/*/k8s; do [ -d "${d}" ] && basename "$(dirname "${d}")"; done; }
+# app_kind NAME -> "k8s" or "chart"; prints nothing if apps/NAME is not an app; fails if it has both.
+app_kind() {
+  local has_k8s="" has_chart=""
+  if [ -d "apps/$1/k8s" ]; then has_k8s=1; fi
+  if [ -d "apps/$1/chart" ]; then has_chart=1; fi
+  if [ -n "${has_k8s}" ] && [ -n "${has_chart}" ]; then
+    echo "apps/$1 has both k8s/ and chart/ (use one)" >&2
+    return 1
+  fi
+  if [ -n "${has_k8s}" ]; then echo k8s; fi
+  if [ -n "${has_chart}" ]; then echo chart; fi
+}
+all_apps() {
+  local d a kind
+  for d in apps/*/; do
+    a="$(basename "${d}")"
+    kind="$(app_kind "${a}")" || return 1
+    if [ -n "${kind}" ]; then echo "${a}"; fi
+  done
+}
 to_json() { python3 -I -c 'import json,sys; print(json.dumps(sorted(set(l.strip() for l in sys.stdin if l.strip()))))'; }
 
 mode="${1:?usage: changed-apps.sh push BEFORE AFTER | dispatch APP|all}"
@@ -23,7 +43,8 @@ case "${mode}" in
   dispatch)
     want="${2:-all}"
     if [ "${want}" = "all" ]; then all_apps | to_json; else
-      [ -d "apps/${want}/k8s" ] || { echo "apps/${want}/k8s not found" >&2; exit 1; }
+      kind="$(app_kind "${want}")"
+      [ -n "${kind}" ] || { echo "apps/${want} not found (an app has a k8s/ or a chart/ folder)" >&2; exit 1; }
       echo "${want}" | to_json
     fi
     ;;
@@ -39,7 +60,8 @@ case "${mode}" in
     else
       echo "${changed}" | awk -F/ '$1 == "apps" {print $2}' | while read -r a; do
         # "if", not "&&": a deleted app listed last must not make the loop (and so this script) fail.
-        if [ -d "apps/${a}/k8s" ]; then echo "${a}"; fi
+        kind="$(app_kind "${a}")" || exit 1
+        if [ -n "${kind}" ]; then echo "${a}"; fi
       done | to_json
     fi
     ;;

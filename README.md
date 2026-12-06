@@ -19,6 +19,7 @@ of your own. Every term is explained the first time it appears, and there's a wo
 - [How the pipeline logs in, without passwords](#how-the-pipeline-logs-in-without-passwords)
 - [Add your own project](#add-your-own-project)
 - [Rules for your Kubernetes files](#rules-for-your-kubernetes-files)
+- [Apps with a Helm chart](#apps-with-a-helm-chart)
 - [One-time setup of this repo](#one-time-setup-of-this-repo)
 - [What's in this repo](#whats-in-this-repo)
 - [Security notes](#security-notes)
@@ -139,6 +140,7 @@ apps/<name>/
   app/Dockerfile          optional: if present, it's built into ghcr.io/zulhardy-lab/<name>:sha-<commit>; must EXPOSE a port
   k8s/10-*.yaml           Kubernetes files, NUMBERED: applied in order to <name>-uat, then <name>-prd
   k8s/<other>.yaml        not numbered = not deployed automatically (e.g. load-generator.yaml)
+  chart/                  INSTEAD of k8s/: a Helm chart, see "Apps with a Helm chart" below (never both)
   tests/test_*.py         REQUIRED unit tests (Python unittest), or an executable tests/unit.sh for other languages
   tests/integration.sh    REQUIRED if there's a Dockerfile or an Ingress: integration.sh BASE_URL [HOST_HEADER]
   README.md               how to use it
@@ -175,6 +177,21 @@ The deploy accounts are only allowed to do certain things, so your files have to
 | At least 2 replicas, spread across the workers (`topologySpreadConstraints` on `kubernetes.io/hostname`, `DoNotSchedule`, `nodeTaintsPolicy: Honor`) | Platform rule: losing or draining one worker must not take the app down. An app that can't (e.g. SQLite on a single volume, like `profile-page`) stays at 1 replica until it has a separate database |
 | Only these object types: Deployment, StatefulSet, Service, ConfigMap, PersistentVolumeClaim, Ingress, HorizontalPodAutoscaler, Job, Secret (create only), and CloudNativePG Cluster (within private-homelab's policy `homelab-app-postgres`, its `docs/POSTGRES.md`) | That's what the deploy accounts may create. A Secret can be created once (see `generated-secrets` below) but never read back, changed or deleted by the pipeline. Need something else? Propose it in the private-homelab repo |
 | Nothing gets deleted by the pipeline | Removing objects or a whole app is a manual step, on purpose |
+
+## Apps with a Helm chart
+
+An app can have a Helm chart in `apps/<name>/chart/` **instead of** `k8s/` (never both; `dreadnought` is the first). The
+deploy renders it with `helm template` and applies the result to `<name>-uat` / `<name>-prd`, so what runs is the same as
+with plain files. The same rules apply, checked on the rendered output by `scripts/chart-check.sh` (it runs with the
+unit tests, in the PR checks and after the merge):
+
+- Files: `Chart.yaml` (its `name` is the folder name), `values.yaml`, `values-uat.yaml`, `values-prd.yaml`, `templates/`.
+- The image is the value `image` (the full reference). It has **no default**: a chart that renders without one fails.
+- The Ingress host is `ingress.host` in `values-uat.yaml` / `values-prd.yaml`; it must be the address in `scripts/lib/envs.sh`.
+- No placeholders (`APP_*`), no `Namespace`, no `namespace:` lines, no `nodeSelector` / `nodeName`.
+- **No `Secret` in a chart.** Use one an operator makes (e.g. CloudNativePG's `<name>-pg-app`); `generated-secrets` is only for
+  apps with `k8s/`.
+- Helm is pinned by version and checksum in `scripts/lib/install-helm.sh`, the same version ArgoCD bundles.
 
 ## One-time setup of this repo
 
