@@ -1,6 +1,6 @@
 # Deploy apps by GitHub Actions or by ArgoCD, side by side (design)
 
-Date: 2026-12-06. Status: **draft, waiting for the owner's approval.** Nothing in this document is built yet.
+Date: 2026-12-06. Status: **approved by the owner on 2026-12-06.** Step 1 (chart + Helm-aware scripts) is merged and deployed (PR #46); steps 2 and 3 are not built yet. Step 2 plan: private-homelab `docs/superpowers/plans/2026-12-06-argocd-apps.md`.
 
 ## Intent and why
 
