@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Fixed
+
+- `linux-quiz` "Next question" served the same question again. **Why:** `recommend_next` kept returning the first
+  failed or skipped question: difficulty was ranked before "never attempted", and retries were always the same one, so skipping or
+  escalating it just brought it back (only a correct answer moved on).
+  **Behavior:** never-attempted questions come first (weakest category with one, easiest first); when all are tried, the one tried longest ago. **Constraints:** none.
+
 ### Changed
 
 - `linux-quiz` `entrypoint.sh`: new optional `RUN_PREPARE=1`. **Why:** a host with no init step (a free Render web service with a

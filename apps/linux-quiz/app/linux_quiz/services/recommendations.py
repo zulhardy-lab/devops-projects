@@ -41,12 +41,20 @@ def _weakest(user: User | None) -> list[tuple[Category, list[Question], dict[int
 
 
 def recommend_next(user: User | None) -> Question | None:
-    """The weakest category's easiest question: one never attempted first, else one to retry."""
+    """The weakest category that still has a never-attempted question, and its easiest one. When everything
+    unsolved has been tried, the one tried longest ago, so skipping or failing never serves the same question
+    twice in a row while another is waiting."""
     weakest = _weakest(user)
     if not weakest:
         return None
-    _, questions, best = weakest[0]
-    return min(questions, key=lambda q: (_DIFFICULTY_ORDER[q.difficulty], q.id in best, q.slug))
+    for _, questions, best in weakest:
+        fresh = [q for q in questions if q.id not in best]
+        if fresh:
+            return min(fresh, key=lambda q: (_DIFFICULTY_ORDER[q.difficulty], q.slug))
+    last_tried = {q.id: p.last_attempted_at for p, q in best_results(user)}
+    retries = [q for _, questions, _ in weakest for q in questions]
+    return min(retries, key=lambda q: (last_tried.get(q.id) is not None, last_tried.get(q.id) or 0,
+                                       _DIFFICULTY_ORDER[q.difficulty], q.slug))
 
 
 def learning_path(user: User | None, n: int = 3) -> list[PathStep]:
