@@ -1,0 +1,10 @@
+# Shared by UAT and PRD. values-uat.yaml / values-prd.yaml add what differs.
+#
+# "image" (the full image reference, e.g. ghcr.io/zulhardy-lab/dreadnought:sha-<commit>) has NO default on purpose:
+# the chart refuses to render without one (scripts/chart-check.sh checks this). The deploy passes it in.
+
+# At least 2 pods, spread across the workers for availability (see topologySpreadConstraints).
+replicas: 2
+
+ingress:
+  host: "" # set per environment in values-uat.yaml / values-prd.yaml

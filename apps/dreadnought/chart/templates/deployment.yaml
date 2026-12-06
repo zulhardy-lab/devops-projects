@@ -6,7 +6,7 @@ metadata:
     app: dreadnought
 spec:
   # At least 2 pods, spread across the workers for availability (see topologySpreadConstraints).
-  replicas: 2
+  replicas: {{ .Values.replicas }}
   selector:
     matchLabels:
       app: dreadnought
@@ -41,8 +41,8 @@ spec:
           type: RuntimeDefault
       containers:
         - name: app
-          # scripts/deploy.sh replaces APP_IMAGE with the exact image built for this commit.
-          image: APP_IMAGE
+          # The deploy passes in the exact image built for this commit (value "image"; it has no default).
+          image: {{ required "image is required (the full image reference)" .Values.image }}
           ports:
             - name: http
               containerPort: 8080
