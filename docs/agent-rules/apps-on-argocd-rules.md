@@ -67,11 +67,13 @@ revisions of the same repository. Never move them into `devops-projects`.
   then Sync as `approver`. PRD gets the newest build, which is not always the one UAT ran.
 - **Sync dialog on PRD:** leave Prune, Force and Replace unticked (and the chart's `Prune=false` annotation backs that up).
 - **A chart change** (merged to `main`) also shows as OutOfSync in PRD and syncs in UAT.
-- **Roll back PRD** with History and Rollback in ArgoCD (it should work for `approver`; not yet tried on a two-source
-  Application, so try it once on `dreadnought`). Then make Git agree: revert the tag commit in the
-  config repo (a pull request there). To roll back UAT, use Git (auto-sync is on, so the button is off). For a bad *build*, revert the code on `main`.
+- **Roll back PRD** with History and Rollback in ArgoCD (works for `approver`; tried on `dreadnought-prd`, a two-source
+  Application, 2026-12-06; leave Prune off). The app then shows OutOfSync against Git: make Git agree by reverting the
+  tag commit in the config repo (a pull request there), then Sync. A PRD Application that was deleted and recreated has an
+  empty History, so there is nothing to roll back to until it has been synced again. To roll back UAT, use Git (auto-sync is on, so the button is off). For a bad *build*, revert the code on `main`.
 - **Stop the app from deploying.** Delete `apps/<app>/argocd.yaml` (a PR): the app returns to the push pipeline, the
-  Applications go away, and the workloads keep running. `deploy.disabled` still stops everything.
+  Applications go away, and the workloads keep running. `deploy.disabled` still stops everything. Deleting the
+  Application by hand does not stop it: the ApplicationSet creates it again from Git.
 
 ## For an AI agent working here
 

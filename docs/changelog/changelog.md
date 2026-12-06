@@ -4,6 +4,9 @@
 
 ### Changed
 
+- `docs/agent-rules/apps-on-argocd-rules.md`: rollback of a PRD app is now recorded as tested. **Why:** History and Rollback
+  as `approver` was tried on `dreadnought-prd` (two sources) and worked. **Behavior:** documentation only; adds that a
+  recreated PRD Application has an empty History and that deleting an Application by hand does not stop an app. **Constraints:** none.
 - `apps/dreadnought/app/Dockerfile`: one comment line, no runtime change. **Why:** gives `dreadnought` a new image tag to test the
   ArgoCD flow end to end (Image Updater commit, UAT auto-sync, PRD OutOfSync, Sync as `approver`, then History and Rollback).
   **Behavior:** the `apps` workflow builds the image but does not deploy it (ArgoCD app). **Constraints:** none.
