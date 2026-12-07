@@ -3,12 +3,13 @@ submit lands on the closed attempt and gets its stored result. JSON for play.js,
 from flask import abort, g, jsonify, redirect, render_template, request, url_for
 
 from linux_quiz.blueprints.play import bp
-from linux_quiz.extensions import limiter
-from linux_quiz.models import Attempt, Question
+from linux_quiz.extensions import db, limiter
+from linux_quiz.models import Attempt, Question, Suggestion
 from linux_quiz.models._types import MODES, utcnow
+from linux_quiz.models.suggestion import MESSAGE_MAX
 from linux_quiz.repositories import progress_repo, question_repo
 from linux_quiz.security import client_ip
-from linux_quiz.services import play
+from linux_quiz.services import captcha, play
 from linux_quiz.services.answer_matcher import AnswerTooLong
 from linux_quiz.services.identity import TooManyNewVisitors, ensure_user
 from linux_quiz.services.play_view import attempt_view
@@ -63,6 +64,11 @@ def _respond(question: Question, attempt: Attempt, correct: bool, **extra):
                    feedback_html=render_template("play/_feedback.html", **view), **extra)
 
 
+def _page(question: Question, attempt: Attempt, **suggest):
+    return render_template("play/question.html", sum_question=captcha.new_sum(question.slug),
+                           **attempt_view(question, attempt), **suggest)
+
+
 @bp.get("/<slug>")
 def question(slug: str):
     q = _question_or_404(slug)
@@ -89,7 +95,7 @@ def question(slug: str):
         attempt = play.start(user, q, mode, now)
     else:
         play.expire_if_due(attempt, now)
-    return render_template("play/question.html", **attempt_view(q, attempt))
+    return _page(q, attempt, suggest_sent=request.args.get("sent") == "1")
 
 
 @bp.post("/<slug>/submit")
@@ -153,3 +159,37 @@ def escalate(slug: str):
     except play.NotAllowedInMode:
         return _error(403, "Escalate is only for Incident Mode.")
     return _respond(q, attempt, correct=result.correct)
+
+
+def _suggestion_error(message: str, sum_ok: bool) -> str | None:
+    if not sum_ok:
+        return "That sum is not right. Please try again."
+    if not message:
+        return "Type your feedback first."
+    if len(message) > MESSAGE_MAX:
+        return f"Feedback is limited to {MESSAGE_MAX} characters."
+    return None
+
+
+@bp.post("/<slug>/suggestion")
+@limiter.limit("30/hour", key_func=_user_key)
+@limiter.limit("5/hour", key_func=_user_key, deduct_when=lambda response: g.get("suggestion_saved", False))
+def suggestion(slug: str):
+    q = _question_or_404(slug)
+    attempt = _attempt_or_404(q)
+    # Browsers send CRLF, which would count twice against the limit; PostgreSQL rejects NUL.
+    message = request.form.get("message", "").replace("\r\n", "\n").replace("\x00", "").strip()
+    # The trap field is hidden from people. A bot that fills it is told all went well.
+    if not request.form.get("website"):
+        error = _suggestion_error(message, captcha.check_sum(q.slug, request.form.get("sum", "")))
+        if error:
+            if _wants_json():
+                return jsonify(error=error, sum_question=captcha.new_sum(q.slug)), 422
+            return _page(q, attempt, suggest_error=error, suggest_message=message), 422
+        db.session.add(Suggestion(question_id=q.id, mode=attempt.mode, message=message))
+        db.session.commit()
+        g.suggestion_saved = True
+    if _wants_json():
+        return jsonify(sent=True)
+    return redirect(url_for(".question", slug=q.slug, mode=attempt.mode, attempt=attempt.id, sent=1,
+                            _anchor="suggest"), 303)

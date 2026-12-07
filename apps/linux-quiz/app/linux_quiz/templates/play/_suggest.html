@@ -1,0 +1,26 @@
+{# Feedback on this question. Outside #ltq-form: forms can't nest. suggest.js posts it in place. #}
+<details class="suggest" id="suggest"{% if suggest_sent or suggest_error %} open{% endif %}>
+  <summary>Suggestions or feedback on this question? <span>Submit here</span></summary>
+  {% if suggest_sent %}
+  <div class="card-ltq suggest-card text-green" role="status">Thanks, your feedback was sent.</div>
+  {% else %}
+  <form id="suggest-form" class="card-ltq suggest-card" method="post" action="{{ url_for('play.suggestion', slug=question.slug) }}" data-slug="{{ question.slug }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="attempt_id" value="{{ attempt.id }}">
+    <label for="suggest-message" class="side-title mb-0">Feedback or suggestion for this scenario: {{ question.title }}</label>
+    <textarea id="suggest-message" name="message" rows="4" maxlength="1000" placeholder="What could be better about this question?" required>{{ suggest_message }}</textarea>
+    <div class="suggest-trap" aria-hidden="true">
+      <label for="suggest-website">Leave this empty</label>
+      <input id="suggest-website" name="website" tabindex="-1" autocomplete="off">
+    </div>
+    <div class="suggest-foot">
+      <div class="suggest-sum">
+        <label for="suggest-sum" id="suggest-sum-question">{{ sum_question }}</label>
+        <input id="suggest-sum" name="sum" inputmode="numeric" autocomplete="off" maxlength="3" required>
+      </div>
+      <button type="submit" class="btn btn-ltq-primary">Submit</button>
+    </div>
+    <div id="suggest-error" class="play-error" role="alert">{{ suggest_error }}</div>
+  </form>
+  {% endif %}
+</details>

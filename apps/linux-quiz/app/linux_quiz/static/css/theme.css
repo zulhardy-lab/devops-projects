@@ -104,7 +104,7 @@ a { text-decoration: none; }
 .ltq-crumbs { font-size: 13px; color: var(--ltq-muted); }
 .ltq-crumbs .current { color: var(--ltq-text); }
 .chip { font-family: var(--ltq-mono); font-size: 12px; padding: 5px 10px; border: 1px solid var(--ltq-border); border-radius: 6px; white-space: nowrap; }
-.ltq-content { width: 100%; max-width: 1180px; padding: 32px; display: flex; flex-direction: column; gap: 24px; }
+.ltq-content { flex: 1; width: 100%; max-width: 1180px; padding: 32px; display: flex; flex-direction: column; gap: 24px; }
 .ltq-bottom-nav { display: none; }
 
 @media (max-width: 767.98px) {
@@ -292,6 +292,18 @@ a { text-decoration: none; }
 .side-title { font-size: 13px; font-weight: 600; margin-bottom: 8px; }
 .ladder-row { display: flex; justify-content: space-between; padding: 6px 8px; border-radius: 6px; font-size: 13px; color: var(--ltq-muted); }
 .ladder-row.current { background: var(--ltq-bg); color: var(--ltq-green); font-weight: 600; box-shadow: inset 0 0 0 1px var(--ltq-border); }
+.suggest { margin-top: auto; border-top: 1px solid var(--ltq-border); padding-top: 12px; }
+.suggest summary { color: var(--ltq-muted); font-size: 13px; cursor: pointer; list-style: none; }
+.suggest summary::-webkit-details-marker { display: none; }
+.suggest summary span { color: var(--ltq-blue); }
+.suggest-card { margin-top: 12px; display: flex; flex-direction: column; gap: 12px; }
+.suggest-card textarea, .suggest-sum input { background: var(--ltq-bg); border: 1px solid var(--ltq-border); border-radius: 6px; color: var(--ltq-text); padding: 10px 12px; }
+.suggest-card textarea:focus, .suggest-sum input:focus { outline: none; border-color: var(--ltq-green); }
+.suggest-card textarea { width: 100%; resize: vertical; }
+.suggest-foot { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; }
+.suggest-sum { display: flex; align-items: center; gap: 10px; font-size: 13px; }
+.suggest-sum input { width: 72px; height: 36px; }
+.suggest-trap { position: absolute; left: -9999px; }
 @media (max-width: 991.98px) { .play-grid { grid-template-columns: minmax(0, 1fr); } }
 
 /* ---- incident mode -------------------------------------------------------------------------------- */
