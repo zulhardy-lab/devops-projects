@@ -143,3 +143,14 @@ def test_containers_locked_down():
             assert security["capabilities"]["drop"] == ["ALL"], container["name"]
             assert security["allowPrivilegeEscalation"] is False, container["name"]
             assert "limits" in container["resources"], container["name"]
+
+
+def test_old_pod_keeps_serving_while_the_ingress_drops_it():
+    """Gunicorn stops accepting on SIGTERM, but Traefik learns a pod is going a moment later: without a pause
+    before the signal, requests in that gap get 502 during every update."""
+    for doc in by_kind("Deployment"):
+        for container in pod_spec(doc)["containers"]:
+            command = container["lifecycle"]["preStop"]["exec"]["command"]
+            assert command[0] == "sleep", container["name"]
+            grace = pod_spec(doc).get("terminationGracePeriodSeconds", 30)
+            assert 5 <= int(command[1]) < grace, container["name"]
