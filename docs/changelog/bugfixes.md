@@ -22,6 +22,15 @@
 
 ### linux-quiz
 
+#### UAT smoke test failed with 502 just after an update (2026-12-07)
+- **Problem:** the deploy rolled out, then the smoke test got `502 Bad Gateway` from `/healthz` (and a non-200 from `/` in an
+  earlier run). Re-running the job passed.
+- **Root cause (likely, from the logs and how shutdown works; not reproduced on the cluster):** gunicorn stops accepting
+  connections as soon as it gets SIGTERM, while Traefik removes the terminating pod a moment later, so requests in that gap fail.
+  Real users could hit the same gap on every update.
+- **Fix:** `preStop: sleep 10` on the app container in `k8s/30-app-deployment.yaml`, checked by `tests/test_manifests.py`.
+- **Regression risk:** low; each old pod takes about 10 s longer to stop. Other apps (including `apps/template`) have no such pause.
+
 #### Next question repeated after about five questions (2026-12-06)
 - **Problem:** on Render (database on Neon) the same question came back after about five questions.
 - **Problem (clarified):** after skipping or escalating 5 questions, the next one could not be skipped or escalated: it came back every

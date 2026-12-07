@@ -11,6 +11,9 @@
 
 ### Fixed
 
+- `linux-quiz` requests could get 502 during an update, failing the UAT smoke test. **Why:** the old pod stopped accepting before
+  Traefik stopped sending to it. **Behavior:** the old pod waits 10 s before shutting down (`preStop`). **Constraints:** none.
+
 - `linux-quiz` "Next question" served the same question again. **Why:** `recommend_next` kept returning the first
   failed or skipped question: difficulty was ranked before "never attempted", and retries were always the same one, so skipping or
   escalating it just brought it back (only a correct answer moved on).
