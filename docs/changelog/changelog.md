@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Added
+
+- `linux-quiz` feedback on a question. **Why:** learners had no way to report a problem or suggest an improvement.
+  **Behavior:** each question page has a "Submit here" form with a simple sum; feedback is saved in the new table
+  `suggestions` (migration `0002_suggestions`) and read with SQL (see the app's README). **Constraints:** a host without an init
+  step needs `RUN_PREPARE=1` so the migration runs; there is no notification when feedback arrives.
+
 ### Fixed
 
 - `linux-quiz` "Next question" served the same question again. **Why:** `recommend_next` kept returning the first

@@ -91,8 +91,10 @@
     </section>
   </aside>
 </div>
+{% include "play/_suggest.html" %}
 {% endblock %}
 {% block scripts %}
 <script src="{{ url_for('static', filename='js/play.js') }}" defer></script>
+<script src="{{ url_for('static', filename='js/suggest.js') }}" defer></script>
 {% if mode == "incident" %}<script src="{{ url_for('static', filename='js/timer.js') }}" defer></script>{% endif %}
 {% endblock %}

@@ -14,6 +14,19 @@ first, and earn XP for solving it without hints. Built with Flask, PostgreSQL an
 Design: [docs/superpowers/specs/2026-12-04-linux-quiz-design.md](../../docs/superpowers/specs/2026-12-04-linux-quiz-design.md).
 Plan: [docs/superpowers/plans/2026-12-04-linux-quiz.md](../../docs/superpowers/plans/2026-12-04-linux-quiz.md).
 
+## Feedback on a question
+
+Every question page ends with "Suggestions or feedback on this question? Submit here". A simple sum, a hidden
+trap field and a limit of 5 saved per hour per visitor keep generic bots out (the limit is counted per web
+worker and resets on restart). Only the question, the mode, the message and the time are stored, in the table
+`suggestions`. There is no page for reading them: run this on the database (on Neon, in the SQL editor):
+
+```sql
+SELECT s.created_at, q.slug, s.mode, s.message
+FROM suggestions s JOIN questions q ON q.id = s.question_id
+ORDER BY s.created_at DESC;
+```
+
 ## Run it locally
 
 With Docker Compose (Postgres plus the app on <http://localhost:8080>):
