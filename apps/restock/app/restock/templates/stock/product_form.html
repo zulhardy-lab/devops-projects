@@ -9,7 +9,10 @@
     {{ field(form.sku) }}
     {{ field(form.name) }}
     {{ field(form.unit) }}
-    {% if not editing %}{{ field(form.stock) }}{% endif %}
+    {% if product %}
+    <p class="mb-3">Stock: <strong>{{ product.stock }}</strong> &mdash;
+      <a href="{{ url_for('stock.change', product=product.id) }}">change it on the Stock change page</a></p>
+    {% else %}{{ field(form.stock) }}{% endif %}
     {{ field(form.reorder_point, "Order more when stock is at or below this.") }}
     {{ field(form.reorder_qty, "How many to order each time.") }}
     {{ field(form.unit_cost) }}

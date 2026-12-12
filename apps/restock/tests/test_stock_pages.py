@@ -202,3 +202,38 @@ def test_pages_need_login(client):
 def test_nav_lists_existing_pages(logged_in):
     html = logged_in.get("/").get_data(as_text=True)
     assert 'href="/suppliers"' in html
+
+
+def test_oversized_upload_is_refused_cleanly(logged_in, db_session):
+    import io
+
+    supplier = make_supplier(db_session)
+    product = make_product(db_session, supplier, sku="A", stock=10)
+    db_session.commit()
+    big = b"sku,stock\n" + b"A,1\n" * 500_000
+    response = logged_in.post("/stock/import", data={"file": (io.BytesIO(big), "big.csv")},
+                              content_type="multipart/form-data")
+    assert response.status_code == 413
+    assert "larger than 1 MB" in response.get_data(as_text=True)
+    db_session.expire_all()
+    assert db_session.get(Product, product.id).stock == 10
+
+
+def test_product_edit_shows_stock_read_only(logged_in, db_session):
+    supplier = make_supplier(db_session)
+    product = make_product(db_session, supplier, stock=12)
+    db_session.commit()
+    html = logged_in.get(f"/products/{product.id}/edit").get_data(as_text=True)
+    assert "<strong>12</strong>" in html
+    assert f"/stock/change?product={product.id}" in html
+    logged_in.post(f"/products/{product.id}/edit", data=_product_form(supplier.id, sku=product.sku, stock="99"))
+    db_session.expire_all()
+    assert db_session.get(Product, product.id).stock == 12
+
+
+def test_note_error_shows_under_note(logged_in, db_session):
+    supplier = make_supplier(db_session)
+    product = make_product(db_session, supplier, stock=10)
+    db_session.commit()
+    html = logged_in.post("/stock/change", data={"product_id": product.id, "kind": "adjustment", "quantity": "-1", "note": ""}).get_data(as_text=True)
+    assert html.index("note is required") > html.index('name="note"')

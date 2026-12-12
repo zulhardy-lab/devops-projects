@@ -99,7 +99,7 @@ def product_edit(id: int):
     _supplier_choices(form)
     if form.validate_on_submit() and _save_product(product, form):
         return redirect(url_for("stock.index"))
-    return render_template("stock/product_form.html", form=form, title=f"Edit {product.sku}", editing=True)
+    return render_template("stock/product_form.html", form=form, title=f"Edit {product.sku}", product=product)
 
 
 @bp.route("/stock/change", methods=["GET", "POST"])
@@ -107,7 +107,7 @@ def change():
     form = StockChangeForm()
     products = db.session.scalars(select(Product).where(Product.active).order_by(Product.name)).all()
     form.product_id.choices = [SelectChoice(p.id, f"{p.name} ({p.sku}), {p.stock} in stock") for p in products]
-    if request.method == "GET":
+    if request.method == "GET":  # ?product=<id> preselects a product
         wanted = request.args.get("product", type=int)
         if wanted in {p.id for p in products}:
             form.product_id.data = wanted
@@ -122,13 +122,21 @@ def change():
                 action, text = "stock.adjusted", f"Adjusted {product.sku} by {form.quantity.data:+d}."
         except StockError as error:
             db.session.rollback()
-            form.quantity.errors.append(str(error))
+            (form.note if "note" in str(error) else form.quantity).errors.append(str(error))
         else:
             audit.record("manager", action, target=product.sku, details=f"now {product.stock}")
             db.session.commit()
             flash(text, "success")
             return redirect(url_for("stock.index"))
     return render_template("stock/change.html", form=form)
+
+
+@bp.app_errorhandler(413)
+def too_large(error):
+    if request.path == url_for("stock.import_csv"):
+        problems = ["The file is larger than 1 MB."]
+        return render_template("stock/import.html", form=ImportForm(formdata=None), problems=problems), 413
+    return "The request is too large.", 413
 
 
 @bp.route("/stock/import", methods=["GET", "POST"])

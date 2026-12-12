@@ -43,9 +43,11 @@ def create_app(config_name: str | None = None) -> Flask:
     from restock.blueprints.health import bp as health_bp
 
     from restock.blueprints.auth import bp as auth_bp
+    from restock.services.stock import MAX_CSV_BYTES
     from restock.blueprints.stock import bp as stock_bp
     from restock.blueprints.suppliers import bp as suppliers_bp
 
+    app.config["MAX_CONTENT_LENGTH"] = MAX_CSV_BYTES + 100_000  # the CSV plus the multipart envelope and CSRF field
     app.register_blueprint(health_bp)
     app.register_blueprint(auth_bp)
     app.register_blueprint(stock_bp)
