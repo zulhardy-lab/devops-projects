@@ -80,7 +80,7 @@ redirects to the login page.
 
 | Page | What it does |
 |---|---|
-| **Stock** (`/`) | Every product with stock, reorder point, days left, supplier and status OK / Low / Ordered. A banner shows orders waiting for approval. Buttons: **Run check now**, **Simulate a day of sales** |
+| **Stock** (`/`) | Every product with stock, reorder point, days left, supplier and status OK / Low / Ordered. Inactive products are listed last, greyed out with an Inactive badge and an Edit link; they are never Low. A banner shows orders waiting for approval. Buttons: **Run check now**, **Simulate a day of sales** |
 | **Product** (`/products/new`, `/products/<id>/edit`) | All product fields. Stock is read-only when editing |
 | **Record stock change** (`/stock/change`) | A sale (-n) or an adjustment (+/-n with a note) |
 | **Import stock count** (`/stock/import`) | Upload a CSV `sku,stock` (header required, up to 1 MB and 1000 rows). Every row is checked first; one bad row or unknown SKU rejects the whole file and lists the problems. An Excel CSV (BOM, `\r\n`) works |
@@ -91,7 +91,7 @@ redirects to the login page.
 | **Demo** (`/demo`) | **Reset demo data** (needs a confirm box). It keeps the audit log and adds a `demo.reset` entry |
 | `/healthz`, `/readyz` | Alive without the database; ready only when `SELECT 1` works |
 
-The demo shop is a café with 30 products (coffee beans, milk, cups, lids, syrups, pastries, cleaning supplies) and
+The demo shop is a café with 30 products (coffee beans, tea, milk, syrups, bread, pastries, cups, lids, packaging) and
 4 suppliers. A few products start near their reorder point. **Simulate a day of sales** sells each active product
 about its typical daily amount (randomly 0.5 to 1.5 times), never below zero, and pushes a few more to Low.
 
@@ -121,7 +121,14 @@ audit entry.
 **Approving sends one email.** Every order action (approve, retry, reject, receive, edit quantities) first locks
 the order row with `SELECT ... FOR UPDATE` and re-reads it. A second click, or a stale second browser tab, finds
 the order already moved on, changes nothing, and shows its current state with a message. **Retry** renders the
-email again for the supplier's current address.
+email again for the supplier's current address. One window remains: if the email is sent but the commit after it
+fails (say the primary dies at that instant), the order stays a draft and a second **Approve** sends it again. That
+is the at-least-once trade-off, chosen over an order stuck as "sending" with nobody knowing whether it went out.
+
+**Stock writes add up.** Every stock change (sale, adjustment, import, simulated day, delivery) first locks the
+products' rows (`SELECT ... FOR NO KEY UPDATE`, in id order) and re-reads their stock, so two pods never lose an
+update and the ledger's "stock after" always matches the stock. **Reset demo data** locks every order and product
+row first, so it waits for actions in flight; if it still collides with one, it says so and deletes nothing.
 
 ## How a change is deployed
 
@@ -160,7 +167,9 @@ kubectl -n restock-uat get secret restock-manager -o jsonpath='{.data.password}'
 kubectl -n restock-prd get secret restock-manager -o jsonpath='{.data.password}' | base64 -d
 ```
 
-The login allows 5 attempts a minute per address, and the session lasts 8 hours.
+The login allows 5 attempts a minute per address **per gunicorn worker** (the limiter keeps its counts in each
+worker's memory; there is no shared store), so with 2 pods of 2 workers an address gets up to 20 a minute. The
+session lasts 8 hours; a form posted after it expired goes to the login page with a message instead of an error.
 
 ## The 2-minute demo
 
@@ -174,7 +183,8 @@ Open the app and log in as `manager`.
    page shows the email as it was sent.
 5. Open `/mailpit/` on the same host. The email is in the inbox, addressed to a `.example` supplier.
 6. Back on the order, press **Mark received**. Go to **Stock**: the stock is up and the products are OK again.
-7. Open **Audit log**: every step above, with who and when (`system` for the check, `manager` for the rest).
+7. Open **Audit log**: every step above, with who and when. Everything you pressed, including the draft from
+   **Run check now**, is recorded as `manager`; a check run by the background timer is recorded as `system`.
 8. Optional, for the DevOps story: switch off the worker that holds the database primary (see the next section),
    then approve another order within a minute. It still works.
 
@@ -211,7 +221,7 @@ docker compose up -d --build
 ```
 
 Log in as `manager` with the `MANAGER_PASSWORD` from `.env`. Sent emails show in Mailpit on
-<http://localhost:8025>. Compose checks every 30 s. Data lives in the named volume `pgdata` and survives
+<http://localhost:8025>. The stock check runs every 30 s. Data lives in the named volume `pgdata` and survives
 `docker compose down`; `docker compose down -v` deletes it.
 
 Without a database (in-memory SQLite, one worker, demo shop loaded, everything lost when it stops; login always
@@ -234,15 +244,19 @@ bash apps/restock/tests/integration.sh http://localhost:8080      # against a ru
 CSRF token. It never logs in, because the pipeline cannot read the password. CI runs it against the bare image
 before deploying, and through the Ingress after.
 
-**Not verified yet:** the tests marked `postgres` (two checks at once run only once; the row locks on orders) run
-only when `TEST_DATABASE_URL` is set. There is no local PostgreSQL and CI does not set it, so they have **not been
-run anywhere**. To run them:
+**Not verified yet:** with `TEST_DATABASE_URL` set, `unit.sh` runs the whole suite on PostgreSQL instead of SQLite,
+including the two tests marked `postgres`, which are skipped otherwise: two checks at once run only once, and two
+simulated days plus a delivery at the same moment leave a ledger that adds up to the stock. There is no local
+PostgreSQL and CI does not set it, so none of this has **been run on PostgreSQL yet**. To run it:
 
 ```bash
 TEST_DATABASE_URL=postgresql+psycopg://user:password@localhost:5432/restock_test bash apps/restock/tests/unit.sh
 ```
 
-Use an empty throwaway database. Also not verified: anything on the cluster. Nothing has been deployed.
+The tests drop and recreate every table, so use an empty throwaway database, never the app's. Do this before
+removing `deploy.disabled`, for example against the compose `db` service: publish its port for the run (add
+`ports: ["127.0.0.1:55432:5432"]` under `db`) and create a separate database with
+`docker compose exec db createdb -U restock restock_test`. Also not verified: anything on the cluster. Nothing has been deployed.
 
 ## Configuration
 

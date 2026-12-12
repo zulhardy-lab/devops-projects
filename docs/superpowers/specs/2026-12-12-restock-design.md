@@ -163,7 +163,7 @@ only by gunicorn workers (`RUN_CHECKER=true` in the Deployment), never in the `p
 recorded as `simulated_sale`. The seed data is chosen so one simulated day pushes 2–4 products to Low.
 
 **Seed:** when `prepare` finds no products, it creates a café's supplies: about 30 products (coffee beans, milk,
-cups, lids, syrups, pastries, cleaning supplies) and 4 suppliers, a few products already near their reorder
+cups, lids, syrups, pastries, packaging) and 4 suppliers, a few products already near their reorder
 point. Supplier emails use the reserved `.example` domain (`orders@kopico.example`), so even a misconfigured
 mail server could not deliver them. Sender: `Restock <orders@restock.example>`.
 
@@ -182,7 +182,8 @@ with the error shown, audit entry `po.send_failed`; **Retry** does the same from
   `kubectl -n restock-uat get secret restock-manager -o jsonpath='{.data.password}' | base64 -d`.
 - With `REQUIRE_DATABASE=true` and no `MANAGER_PASSWORD`, the app refuses to start. Without a database (CI) and no
   password, login always fails with "not configured"; public pages still work.
-- Compared in constant time; 5 login attempts per minute per address (Flask-Limiter). Session cookie HttpOnly,
+- Compared in constant time; 5 login attempts per minute per address per gunicorn worker (Flask-Limiter with in-memory
+  storage; no shared store, so the real ceiling is that times the number of workers). Session cookie HttpOnly,
   SameSite=Lax, 8-hour lifetime. CSRF on every form (Flask-WTF). Security headers as linux-quiz.
 - Pods: non-root, read-only file system, no ServiceAccount token, all capabilities dropped (as linux-quiz).
 

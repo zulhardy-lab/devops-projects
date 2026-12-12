@@ -56,6 +56,61 @@ Found by code review and fixed before the first release.
 - **Fix:** `restock/__init__.py` sets `MAX_CONTENT_LENGTH`, and the 413 handler in `blueprints/stock/routes.py` shows the import page with a message.
 - **Regression risk:** low; only requests over about 1.1 MB are refused.
 
+#### CI never ran the restock tests; the integration test could not start (2026-12-12)
+- **Problem:** `tests/unit.sh`, `tests/integration.sh` and `app/entrypoint.sh` were committed as mode 100644. CI's
+  `scripts/unit-test.sh` checks `[ -x unit.sh ]` and fell back to unittest discovery, so the real tests never ran;
+  `scripts/integration-test.sh` failed outright.
+- **Root cause:** the repository has `core.filemode=false` on Windows, so the executable bit was never recorded.
+- **Fix:** `git update-index --chmod=+x` on the three files; `tests/test_executable_bits.py` checks `git ls-files -s`
+  shows 100755 for each.
+- **Regression risk:** low; a new script added from Windows still needs the same command (the test only covers these three).
+
+#### A new product was inactive and then vanished (2026-12-12)
+- **Problem:** the new-product form had **Active** unticked, and the stock page listed only active products, so a
+  new product disappeared with no way back except typing its edit URL.
+- **Root cause:** `BooleanField("Active")` had no default; the stock page filtered on `active`.
+- **Fix:** `blueprints/stock/forms.py` defaults **Active** to ticked for a new product (edit keeps the stored value);
+  `blueprints/stock/routes.py` and `templates/stock/index.html` list inactive products last, greyed out, with an
+  Inactive badge and an Edit link, no status and no days left.
+- **Regression risk:** low; the stock page shows more rows. The check still only orders active products.
+
+#### Concurrent stock writes could lose updates (2026-12-12)
+- **Problem:** two **Simulate** clicks on two pods, or **Mark received** during a simulated day, read the same stock,
+  and the later commit overwrote the earlier one; the ledger's `stock_after` no longer matched the stock.
+- **Root cause:** `apply_change` computed from the stock already loaded in the session; only `/stock/change` locked
+  the row, and it did not re-read a product already in the session.
+- **Fix:** `services/stock.py` `lock_products(ids)` selects the products `FOR NO KEY UPDATE` in id order with
+  `populate_existing`; `simulate_day`, `import_stock_csv` (after validation), `orders.mark_received` (after the order
+  lock: order, then products) and `/stock/change` use it.
+- **Regression risk:** medium; stock writes now wait for each other. SQLite ignores the lock (one worker). The
+  PostgreSQL test `test_concurrent_stock_writes_add_up` has not been run yet (no local PostgreSQL).
+
+#### Reset demo data could deadlock or fail a foreign key (2026-12-12)
+- **Problem:** a reset running while an order was received or a day simulated could deadlock, or fail when a new
+  movement pointed at a product being deleted, and the page showed a 500.
+- **Root cause:** the reset's bulk deletes took row locks in a different order from the other actions, and a
+  database error was not handled.
+- **Fix:** `services/seed.py` locks every order row, then every product row, in id order (`FOR UPDATE`) before
+  deleting, and clears the session with `expunge_all()` (SQLite reuses ids). `blueprints/demo/routes.py` turns a
+  `DBAPIError` into a rollback and "Another change was in progress; try again."
+- **Regression risk:** low; a reset may wait a moment for an action in flight.
+
+#### A form posted after the session expired showed a bare 400 (2026-12-12)
+- **Problem:** after the 8-hour session ended, any button gave "400 Bad Request: The CSRF session token is missing."
+- **Root cause:** no handler for Flask-WTF's `CSRFError`.
+- **Fix:** `security.py` handles `CSRFError`: signed out, it goes to `/login` with "Your session expired; please sign
+  in again."; signed in, it goes back to the referring page on this site (through `safe_next`), or `/`, with "The
+  form expired; please try again."
+- **Regression risk:** low; a missing CSRF token on the login form now redirects to the login page instead of a 400.
+
+#### Small fixes: PO year, check interval, session after reset (2026-12-12)
+- **Problem:** an order drafted between 00:00 and 08:00 on 1 January (Singapore) got the previous year's number;
+  `CHECK_INTERVAL_SECONDS=0` or less ran the check in a tight loop.
+- **Root cause:** the PO number used the UTC year; the interval had no lower bound.
+- **Fix:** `models/orders.py` takes the year in `Asia/Singapore` (`config.DISPLAY_TIMEZONE`, naive values read as
+  UTC); `config.py` raises an interval below 10 s to 10 s with a warning. (The reset's `expunge_all()` is above.)
+- **Regression risk:** low.
+
 ### linux-quiz
 
 #### UAT smoke test failed with 502 just after an update (2026-12-07)
