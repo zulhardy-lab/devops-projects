@@ -39,13 +39,14 @@ def create_app(config_name: str | None = None) -> Flask:
     csrf.init_app(app)
     limiter.init_app(app)
 
-    from restock import models, security  # noqa: F401  (models register their tables on db.metadata)
+    from restock import cli, models, security  # noqa: F401  (models register their tables on db.metadata)
     from restock.blueprints.health import bp as health_bp
 
     from restock.blueprints.auth import bp as auth_bp
 
     app.register_blueprint(health_bp)
     app.register_blueprint(auth_bp)
+    cli.register(app)
     app.before_request(_require_login)
     security.register(app)
     app.context_processor(lambda: _nav_context(app))
@@ -55,7 +56,11 @@ def create_app(config_name: str | None = None) -> Flask:
 
     if app.config["RESTOCK_EPHEMERAL_DB"]:
         with app.app_context():
-            db.create_all()  # demo data is seeded here once the seed exists (a later task)
+            db.create_all()
+            from restock.services.seed import seed_demo_data
+
+            seed_demo_data()
+            db.session.commit()
     return app
 
 

@@ -1,0 +1,72 @@
+import random
+
+from sqlalchemy import func, select
+
+from restock.extensions import db
+from restock.models import AuditEntry, PoLine, Product, PurchaseOrder, StockMovement, Supplier
+from restock.services import seed
+from restock.services.checker import run_check
+from restock.services.stock import simulate_day
+
+
+def _count(model):
+    return db.session.scalar(select(func.count()).select_from(model))
+
+
+def test_seed_creates_the_shop_once(db_session):
+    assert seed.SHOP_NAME == "Tanjong Caf\u00e9"
+    assert seed.seed_demo_data() is True
+    db_session.commit()
+    assert _count(Supplier) == 4
+    assert 28 <= _count(Product) <= 32
+    assert all(s.email.endswith(".example") for s in db_session.scalars(select(Supplier)))
+    assert all(p.stock > p.reorder_point for p in db_session.scalars(select(Product)))
+    assert seed.seed_demo_data() is False
+    assert _count(Supplier) == 4
+
+
+def test_seed_is_tuned_for_the_demo(db_session):
+    seed.seed_demo_data()
+    products = list(db_session.scalars(select(Product)))
+    gaps = [(p.stock - p.reorder_point, p.daily_sales) for p in products]
+    assert sum(g < 0.5 * d for g, d in gaps) == 3
+    assert sum(0.5 * d <= g < 1.5 * d for g, d in gaps) == 1
+    assert all(g >= 1.5 * d + 1 for g, d in gaps if g >= 0.5 * d and not g < 1.5 * d)
+
+
+def test_one_simulated_day_makes_two_to_four_low(db_session):
+    for number in range(20):
+        seed._clear_shop()
+        assert seed.seed_demo_data() is True
+        simulate_day(rng=random.Random(number))
+        low = db_session.scalars(select(Product).where(Product.stock <= Product.reorder_point)).all()
+        assert 2 <= len(low) <= 4, f"rng seed {number}: {len(low)} low"
+    db_session.rollback()
+
+
+def test_reset_restores_the_shop_and_keeps_audit(db_session):
+    seed.seed_demo_data()
+    db_session.commit()
+    simulate_day(rng=random.Random(1))
+    run_check("manager")
+    db_session.commit()
+    assert _count(PurchaseOrder) > 0 and _count(StockMovement) > 0
+    earlier = _count(AuditEntry)
+    assert earlier >= 2
+
+    assert seed.reset_demo_data() is True
+
+    assert _count(PurchaseOrder) == 0 and _count(PoLine) == 0 and _count(StockMovement) == 0
+    assert _count(Supplier) == 4 and 28 <= _count(Product) <= 32
+    assert all(p.stock > p.reorder_point for p in db_session.scalars(select(Product)))
+    actions = [a.action for a in db_session.scalars(select(AuditEntry).order_by(AuditEntry.id))]
+    assert len(actions) == earlier + 1
+    assert actions[-1] == "demo.reset"
+
+
+def test_reset_gives_up_when_the_check_lock_is_busy(db_session, monkeypatch):
+    seed.seed_demo_data()
+    db_session.commit()
+    monkeypatch.setattr(seed, "wait_lock", lambda lock_id: False)
+    assert seed.reset_demo_data() is False
+    assert _count(AuditEntry) == 0
