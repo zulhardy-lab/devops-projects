@@ -44,6 +44,9 @@ def create_app(config_name: str | None = None) -> Flask:
 
     from restock.blueprints.auth import bp as auth_bp
     from restock.services.stock import MAX_CSV_BYTES
+    from restock.blueprints.audit import bp as audit_bp
+    from restock.blueprints.demo import bp as demo_bp
+    from restock.blueprints.orders import bp as orders_bp
     from restock.blueprints.stock import bp as stock_bp
     from restock.blueprints.suppliers import bp as suppliers_bp
 
@@ -52,6 +55,9 @@ def create_app(config_name: str | None = None) -> Flask:
     app.register_blueprint(auth_bp)
     app.register_blueprint(stock_bp)
     app.register_blueprint(suppliers_bp)
+    app.register_blueprint(orders_bp)
+    app.register_blueprint(audit_bp)
+    app.register_blueprint(demo_bp)
     filters.register(app)
     cli.register(app)
     app.before_request(_require_login)

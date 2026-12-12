@@ -4,14 +4,24 @@
 {% block content %}
 <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
   <h1 class="h3 mb-0">Stock</h1>
-  <div class="d-flex gap-2">
+  <div class="d-flex flex-wrap gap-2">
+    <form method="post" action="{{ url_for('orders.run_check') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button class="btn btn-primary btn-sm" type="submit">Run check now</button>
+    </form>
+    <form method="post" action="{{ url_for('demo.simulate') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button class="btn btn-outline-secondary btn-sm" type="submit">Simulate a day of sales</button>
+    </form>
     <a class="btn btn-outline-primary btn-sm" href="{{ url_for('stock.change') }}">Record stock change</a>
     <a class="btn btn-outline-primary btn-sm" href="{{ url_for('stock.import_csv') }}">Import stock count</a>
     <a class="btn btn-outline-primary btn-sm" href="{{ url_for('stock.product_new') }}">New product</a>
   </div>
 </div>
 {% if waiting %}
-<div class="alert alert-warning" role="status">{{ waiting }} order{{ "" if waiting == 1 else "s" }} waiting for approval</div>
+<div class="alert alert-warning" role="status">
+  <a href="{{ url_for('orders.index', tab='waiting') }}" class="alert-link">{{ waiting }} order{{ "" if waiting == 1 else "s" }} waiting for approval &rarr;</a>
+</div>
 {% endif %}
 <p class="text-body-secondary">
   Last check: {{ last_check_at | localtime }}{% if last_check_summary %} &middot; {{ last_check_summary }}{% endif %}
