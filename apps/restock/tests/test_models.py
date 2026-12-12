@@ -1,3 +1,4 @@
+import re
 from decimal import Decimal
 
 import pytest
@@ -65,10 +66,22 @@ def test_po_number_and_total(db_session):
     ])
     db_session.flush()
     db_session.refresh(order)
-    assert order.number == f"PO-{order.created_at.year}-{order.id:04d}"
+    assert re.fullmatch(rf"PO-20\d\d-{order.id:04d}", order.number)
     assert order.total == Decimal("46.50")
     assert isinstance(order.total, Decimal)
     assert [line.product.name for line in order.lines] == ["Beans", "Milk"]
+
+
+def test_po_number_uses_the_singapore_year(db_session):
+    from datetime import datetime, timezone
+
+    order = _order(db_session, _supplier(db_session))
+    order.created_at = datetime(2026, 12, 31, 17, 0, tzinfo=timezone.utc)  # 1 Jan 2027, 01:00 in Singapore
+    assert order.number == f"PO-2027-{order.id:04d}"
+    order.created_at = datetime(2026, 12, 31, 17, 0)  # SQLite hands back naive UTC
+    assert order.number == f"PO-2027-{order.id:04d}"
+    order.created_at = datetime(2026, 12, 31, 15, 59, tzinfo=timezone.utc)
+    assert order.number == f"PO-2026-{order.id:04d}"
 
 
 def test_empty_order_total_is_zero(db_session):

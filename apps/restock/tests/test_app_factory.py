@@ -24,7 +24,9 @@ def test_starts_without_database_or_password():
 
 
 @pytest.mark.parametrize(
-    "env,explicit,expected", [("uat", None, 60), ("prd", None, 900), (None, None, 60), ("prd", "5", 5)]
+    "env,explicit,expected",
+    [("uat", None, 60), ("prd", None, 900), (None, None, 60), ("prd", "30", 30), ("prd", "10", 10),
+     ("prd", "5", 10), (None, "0", 10), (None, "-3", 10)],
 )
 def test_check_interval(monkeypatch, env, explicit, expected):
     if env:
@@ -32,6 +34,13 @@ def test_check_interval(monkeypatch, env, explicit, expected):
     if explicit:
         monkeypatch.setenv("CHECK_INTERVAL_SECONDS", explicit)
     assert create_app("testing").config["CHECK_INTERVAL_SECONDS"] == expected
+
+
+def test_check_interval_floor_is_logged(monkeypatch, caplog):
+    monkeypatch.setenv("CHECK_INTERVAL_SECONDS", "0")
+    with caplog.at_level("WARNING"):
+        assert create_app("testing").config["CHECK_INTERVAL_SECONDS"] == 10
+    assert any("CHECK_INTERVAL_SECONDS" in r.getMessage() for r in caplog.records)
 
 
 def test_defaults(app):

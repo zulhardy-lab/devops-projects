@@ -1,9 +1,11 @@
-from datetime import datetime
+from datetime import datetime, timezone
 from decimal import Decimal
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import CheckConstraint, ForeignKey, Integer, Numeric, String, Text, UniqueConstraint, select
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
+from restock.config import DISPLAY_TIMEZONE
 from restock.extensions import db
 from restock.models._types import ACTORS, PO_STATUSES, TZ, one_of, utcnow
 from restock.models.catalog import Product, Supplier
@@ -37,7 +39,10 @@ class PurchaseOrder(db.Model):
 
     @property
     def number(self) -> str:
-        return f"PO-{self.created_at.year}-{self.id:04d}"
+        """The year is the café's (Singapore) year, so an order made just after midnight on 1 January gets the
+        new year. SQLite hands back naive datetimes; they are UTC."""
+        created = self.created_at if self.created_at.tzinfo else self.created_at.replace(tzinfo=timezone.utc)
+        return f"PO-{created.astimezone(ZoneInfo(DISPLAY_TIMEZONE)).year}-{self.id:04d}"
 
     @property
     def total(self) -> Decimal:

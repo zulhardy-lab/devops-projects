@@ -1,6 +1,12 @@
 """Configuration classes. Values that differ per deployment come from environment variables."""
+import logging
 import os
 from datetime import timedelta
+
+log = logging.getLogger(__name__)
+
+DISPLAY_TIMEZONE = "Asia/Singapore"  # the café's local time: shown on pages and used for PO-number years
+MIN_CHECK_INTERVAL_SECONDS = 10  # anything shorter would keep the check in a tight loop
 
 
 def env_flag(name: str, default: bool = False) -> bool:
@@ -13,7 +19,11 @@ def env_flag(name: str, default: bool = False) -> bool:
 def _check_interval() -> int:
     explicit = os.environ.get("CHECK_INTERVAL_SECONDS")
     if explicit:
-        return int(explicit)
+        seconds = int(explicit)
+        if seconds < MIN_CHECK_INTERVAL_SECONDS:
+            log.warning("CHECK_INTERVAL_SECONDS=%s is below the minimum; using %s", seconds, MIN_CHECK_INTERVAL_SECONDS)
+            return MIN_CHECK_INTERVAL_SECONDS
+        return seconds
     return 900 if os.environ.get("RESTOCK_ENV") == "prd" else 60
 
 
@@ -42,7 +52,7 @@ class BaseConfig:
             "RUN_CHECKER": env_flag("RUN_CHECKER"),
             "RESTOCK_ENV": os.environ.get("RESTOCK_ENV") or None,
             "CHECK_INTERVAL_SECONDS": _check_interval(),
-            "DISPLAY_TIMEZONE": "Asia/Singapore",
+            "DISPLAY_TIMEZONE": DISPLAY_TIMEZONE,
             "CURRENCY_PREFIX": "S$",
             "COOKIE_SECURE": env_flag("COOKIE_SECURE"),
             "SESSION_COOKIE_SECURE": env_flag("COOKIE_SECURE"),  # the session cookie holds the CSRF token
