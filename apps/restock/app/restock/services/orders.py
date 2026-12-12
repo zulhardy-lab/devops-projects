@@ -12,7 +12,7 @@ from restock.models._types import utcnow
 from restock.services import mailer
 from restock.services.audit import record
 from restock.services.mailer import MailError
-from restock.services.stock import apply_change
+from restock.services.stock import apply_change, lock_products
 
 MAX_LINE_QUANTITY = 100_000
 MAX_REASON_LENGTH = 200
@@ -132,8 +132,9 @@ def mark_received(po_id: int, actor: str = "manager") -> PurchaseOrder:
     if po.status != "sent":
         db.session.rollback()
         raise OrderError("Only a sent order can be received.")
+    products = lock_products(line.product_id for line in po.lines)  # after the order: always order, then products
     for line in po.lines:
-        apply_change(line.product, line.quantity, "received", actor, po.number)
+        apply_change(products[line.product_id], line.quantity, "received", actor, po.number)
     po.status = "received"
     po.received_at = utcnow()
     record(actor, "po.received", po.number)

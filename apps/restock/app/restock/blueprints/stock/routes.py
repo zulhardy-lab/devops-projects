@@ -18,6 +18,7 @@ from restock.services.stock import (
     apply_change,
     days_left,
     import_stock_csv,
+    lock_products,
     open_product_ids,
     product_status,
     record_sale,
@@ -112,7 +113,7 @@ def change():
         if wanted in {p.id for p in products}:
             form.product_id.data = wanted
     if form.validate_on_submit():
-        product = db.session.get(Product, form.product_id.data, with_for_update=True)
+        product = lock_products([form.product_id.data])[form.product_id.data]
         try:
             if form.kind.data == "sale":
                 record_sale(product, form.quantity.data)

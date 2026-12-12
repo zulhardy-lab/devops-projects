@@ -35,6 +35,21 @@ class ImportResult:
     unchanged: int
 
 
+def lock_products(ids) -> dict[int, Product]:
+    """Locks the products' rows, in id order so two writers never wait on each other in a circle, and re-reads
+    them so the stock is the committed value, not one already loaded in the session. Every stock write takes
+    this lock first. FOR NO KEY UPDATE still lets other transactions insert rows that point at the product.
+    SQLite (one worker) ignores the clause."""
+    ids = sorted(set(ids))
+    if not ids:
+        return {}
+    query = (
+        select(Product).where(Product.id.in_(ids)).order_by(Product.id)
+        .with_for_update(key_share=True).execution_options(populate_existing=True)
+    )
+    return {product.id: product for product in db.session.scalars(query)}
+
+
 def apply_change(product: Product, change: int, reason: str, actor: str, note: str | None = None) -> StockMovement:
     new_stock = product.stock + change
     if new_stock < 0:
@@ -62,7 +77,9 @@ def adjust(product: Product, change: int, note: str, actor: str = "manager") -> 
 
 def simulate_day(rng: random.Random, actor: str = "manager") -> list[StockMovement]:
     movements = []
-    for product in db.session.scalars(select(Product).where(Product.active).order_by(Product.id)):
+    for product in lock_products(db.session.scalars(select(Product.id).where(Product.active))).values():
+        if not product.active:  # deactivated while we waited for the lock
+            continue
         quantity = min(product.stock, round(product.daily_sales * rng.uniform(0.5, 1.5)))
         if quantity > 0:
             movements.append(apply_change(product, -quantity, "simulated_sale", actor))
@@ -120,6 +137,7 @@ def import_stock_csv(data: bytes, actor: str = "manager") -> ImportResult:
         targets.append((products[sku], int(text)))
     if problems:
         raise CsvImportError(problems)
+    lock_products(product.id for product, _ in targets)  # re-reads each product's stock under the lock
     changed = 0
     for product, new_stock in targets:
         if new_stock != product.stock:

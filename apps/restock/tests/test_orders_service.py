@@ -175,3 +175,65 @@ def test_retry_uses_the_corrected_supplier_email(draft):
     assert po.status == "sent"
     assert outbox.emails[0].to == "fixed@kopico.example"
     assert po.email_text == outbox.emails[0].text
+
+
+def test_receive_uses_the_current_stock(draft):
+    approve_and_send(draft.id, deliver=Outbox())
+    a = draft.lines[0].product
+    assert a.stock == 2  # loaded, about to go stale
+    with db.engine.begin() as connection:
+        connection.execute(text("UPDATE products SET stock = 40 WHERE id = :id"), {"id": a.id})
+    mark_received(draft.id)
+    assert a.stock == 60
+    move = db.session.scalars(select(StockMovement).where(StockMovement.product_id == a.id)).one()
+    assert move.stock_after == 60
+
+
+@pytest.mark.postgres
+def test_concurrent_stock_writes_add_up(app):
+    """Two simulated days and a delivery at the same moment: the ledger adds up to the stock."""
+    import random
+    import threading
+
+    from restock.models import Product
+    from restock.services.stock import simulate_day
+
+    with app.app_context():
+        supplier = make_supplier(db.session)
+        product = make_product(db.session, supplier, sku="HOT", stock=1000, daily_sales=40)
+        po = make_draft(db.session, supplier, [(product, 50)])
+        po.status = "sent"
+        db.session.commit()
+        product_id, po_id = product.id, po.id
+    barrier = threading.Barrier(3)
+    errors = []
+
+    def run(action):
+        try:
+            with app.app_context():
+                db.session.get(Product, product_id)  # every worker starts from the same loaded value
+                barrier.wait(timeout=10)
+                action()
+                db.session.commit()
+                db.session.remove()
+        except Exception as exc:  # surfaced by the assertion below
+            errors.append(exc)
+
+    actions_ = [lambda: simulate_day(random.Random(1)), lambda: simulate_day(random.Random(2)),
+                lambda: mark_received(po_id)]
+    threads = [threading.Thread(target=run, args=(a,)) for a in actions_]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(timeout=30)
+
+    assert errors == []
+    with app.app_context():
+        moves = list(db.session.scalars(select(StockMovement).order_by(StockMovement.id)))
+        assert len(moves) == 3
+        final = db.session.get(Product, product_id).stock
+        assert final == 1000 + sum(m.change for m in moves)
+        running = 1000
+        for m in moves:
+            running += m.change
+            assert m.stock_after == running

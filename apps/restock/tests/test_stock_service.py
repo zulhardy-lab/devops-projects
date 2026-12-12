@@ -2,7 +2,9 @@ import random
 
 import pytest
 from helpers import make_product, make_supplier
-from sqlalchemy import select
+from sqlalchemy import select, text
+
+from restock.extensions import db
 
 from restock.models import AuditEntry, PoLine, Product, PurchaseOrder, StockMovement
 from restock.services import stock
@@ -181,3 +183,37 @@ def test_import_oversized_field_is_a_csv_error(db_session):
     with pytest.raises(CsvImportError) as err:
         stock.import_stock_csv(b"sku,stock\nS0," + b"1" * 200_000 + b"\n")
     assert err.value.problems == ["The file is not a valid CSV."]
+
+
+def _set_stock_behind_the_session(product_id, value):
+    """Another pod's commit: the session still holds the old value."""
+    with db.engine.begin() as connection:
+        connection.execute(text("UPDATE products SET stock = :s WHERE id = :id"), {"s": value, "id": product_id})
+
+
+def test_lock_products_in_id_order_and_refreshed(db_session):
+    supplier = make_supplier(db_session)
+    made = [make_product(db_session, supplier, sku=sku, stock=10) for sku in ("C", "A", "B")]
+    db_session.commit()
+    assert made[1].stock == 10  # loaded, about to go stale
+    _set_stock_behind_the_session(made[1].id, 42)
+    locked = stock.lock_products([made[2].id, made[0].id, made[1].id, made[0].id])
+    assert list(locked) == sorted(p.id for p in made)
+    assert locked[made[1].id] is made[1] and made[1].stock == 42
+    assert stock.lock_products([]) == {}
+
+
+def test_simulate_day_uses_the_current_stock(db_session):
+    product = make_product(db_session, make_supplier(db_session), stock=10, daily_sales=2)
+    db_session.commit()
+    _set_stock_behind_the_session(product.id, 50)
+    made = stock.simulate_day(random.Random(1))
+    assert made[0].stock_after == 50 + made[0].change == product.stock
+
+
+def test_import_uses_the_current_stock(db_session):
+    product = make_product(db_session, make_supplier(db_session), sku="A", stock=10)
+    db_session.commit()
+    _set_stock_behind_the_session(product.id, 30)
+    stock.import_stock_csv(b"sku,stock\nA,25\n")
+    assert [(m.change, m.stock_after) for m in movements(db_session)] == [(-5, 25)]
