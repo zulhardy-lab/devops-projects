@@ -2,7 +2,8 @@
 import logging
 import os
 
-from flask import Flask
+from flask import Flask, Request
+from flask.sessions import SecureCookieSessionInterface
 from sqlalchemy.pool import StaticPool
 from werkzeug.middleware.proxy_fix import ProxyFix
 
@@ -38,7 +39,7 @@ def create_app(config_name: str | None = None) -> Flask:
     csrf.init_app(app)
     limiter.init_app(app)
 
-    from restock import security
+    from restock import models, security  # noqa: F401  (models register their tables on db.metadata)
     from restock.blueprints.health import bp as health_bp
 
     app.register_blueprint(health_bp)
@@ -46,7 +47,31 @@ def create_app(config_name: str | None = None) -> Flask:
     app.context_processor(lambda: _nav_context(app))
 
     app.config["SECRET_KEY"] = app.config["SECRET_KEY_FROM_ENV"]
+    app.session_interface = _KeyLoadingSessionInterface()
+
+    if app.config["RESTOCK_EPHEMERAL_DB"]:
+        with app.app_context():
+            db.create_all()  # demo data is seeded here once the seed exists (a later task)
     return app
+
+
+_NO_SESSION_PATHS = ("/healthz", "/readyz")
+
+
+class _KeyLoadingSessionInterface(SecureCookieSessionInterface):
+    """Without SECRET_KEY in the environment, every pod uses the key stored in the database. It is loaded
+    when a worker opens its first session, not at start-up (`flask restock prepare` imports the app before
+    the tables exist) and not in a before_request hook (Flask opens the session before those run). Health
+    probes and static files open no session and never touch it."""
+
+    def open_session(self, app: Flask, request: Request):
+        if request.path in _NO_SESSION_PATHS or request.path.startswith(app.static_url_path + "/"):
+            return None
+        if not app.config.get("SECRET_KEY"):
+            from restock.services.app_settings import get_or_create_secret_key
+
+            app.config["SECRET_KEY"] = get_or_create_secret_key()
+        return super().open_session(app, request)
 
 
 def _nav_context(app: Flask) -> dict:
