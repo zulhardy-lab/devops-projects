@@ -1,3 +1,4 @@
+import re
 from datetime import datetime, timezone
 from decimal import Decimal
 
@@ -237,3 +238,32 @@ def test_note_error_shows_under_note(logged_in, db_session):
     db_session.commit()
     html = logged_in.post("/stock/change", data={"product_id": product.id, "kind": "adjustment", "quantity": "-1", "note": ""}).get_data(as_text=True)
     assert html.index("note is required") > html.index('name="note"')
+
+
+def test_new_product_form_starts_active(logged_in, db_session):
+    make_supplier(db_session)
+    db_session.commit()
+    html = logged_in.get("/products/new").get_data(as_text=True)
+    checkbox = re.search(r'<input[^>]*name="active"[^>]*>', html).group(0)
+    assert "checked" in checkbox
+
+
+def test_edit_form_keeps_inactive_unticked(logged_in, db_session):
+    product = make_product(db_session, make_supplier(db_session), active=False)
+    db_session.commit()
+    html = logged_in.get(f"/products/{product.id}/edit").get_data(as_text=True)
+    checkbox = re.search(r'<input[^>]*name="active"[^>]*>', html).group(0)
+    assert "checked" not in checkbox
+
+
+def test_inactive_products_listed_last_with_badge_and_edit_link(logged_in, db_session):
+    supplier = make_supplier(db_session)
+    make_product(db_session, supplier, sku="ZZ-ON", name="Zebra cups", stock=1, reorder_point=5)
+    off = make_product(db_session, supplier, sku="AA-OFF", name="Apple syrup", stock=0, reorder_point=5, active=False)
+    db_session.commit()
+    html = logged_in.get("/").get_data(as_text=True)
+    assert html.index('data-sku="ZZ-ON"') < html.index('data-sku="AA-OFF"')
+    row = html[html.index('data-sku="AA-OFF"'):].split("</tr>", 1)[0]
+    assert "Inactive" in row and "Low" not in row
+    assert 'data-days-left="—"' in row
+    assert f'href="/products/{off.id}/edit"' in row

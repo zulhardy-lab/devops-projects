@@ -27,11 +27,13 @@ from restock.services.stock import (
 
 @bp.get("/")
 def index():
-    products = db.session.scalars(
-        select(Product).where(Product.active).order_by(Product.name)
-    ).all()
+    # Inactive products come last, greyed out, so they can still be found and switched back on.
+    products = db.session.scalars(select(Product).order_by(Product.active.desc(), Product.name)).all()
     on_order = open_product_ids()
-    rows = [(p, product_status(p, p.id in on_order), days_left(p)) for p in products]
+    rows = [
+        (p, product_status(p, p.id in on_order), days_left(p)) if p.active else (p, "inactive", None)
+        for p in products
+    ]
     waiting = db.session.scalar(
         select(func.count()).select_from(PurchaseOrder).where(PurchaseOrder.status == "draft")
     )

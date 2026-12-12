@@ -16,5 +16,6 @@
 {% macro status_badge(status) %}
 {% if status == "ordered" %}<span class="badge text-bg-info">Ordered</span>
 {% elif status == "low" %}<span class="badge text-bg-warning">Low</span>
+{% elif status == "inactive" %}<span class="badge text-bg-secondary">Inactive</span>
 {% else %}<span class="badge text-bg-success">OK</span>{% endif %}
 {% endmacro %}

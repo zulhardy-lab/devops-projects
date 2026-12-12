@@ -36,7 +36,7 @@
   </thead>
   <tbody>
   {% for p, status, left in rows %}
-    <tr data-sku="{{ p.sku }}">
+    <tr data-sku="{{ p.sku }}"{% if status == "inactive" %} class="text-body-secondary opacity-75"{% endif %}>
       <td>{{ p.name }} <span class="text-body-secondary small">{{ p.unit }}</span></td>
       <td><code>{{ p.sku }}</code></td>
       <td class="num">{{ p.stock }}</td>

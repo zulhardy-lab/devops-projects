@@ -25,7 +25,7 @@ class ProductForm(FlaskForm):
     )
     daily_sales = IntegerField("Typical daily sales", validators=[InputRequired(), NumberRange(0, MAX_INT)])
     supplier_id = SelectField("Supplier", coerce=int, validators=[InputRequired()])
-    active = BooleanField("Active")
+    active = BooleanField("Active", default=True)  # a new product starts active; edit shows the stored value
 
 
 class StockChangeForm(FlaskForm):
