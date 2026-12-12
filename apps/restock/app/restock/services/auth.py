@@ -1,4 +1,5 @@
 import hmac
+from urllib.parse import urlsplit
 
 from flask import current_app, session
 
@@ -31,7 +32,13 @@ def is_logged_in() -> bool:
 
 
 def safe_next(target: str | None) -> str:
-    """Only paths on this site: a leading `//` or `/\\` would be read by browsers as another host."""
-    if target and target.startswith("/") and not target.startswith(("//", "/\\")):
-        return target
-    return "/"
+    """Only paths on this site. Browsers drop tabs and newlines from URLs and read a backslash as a slash,
+    so `/<TAB>/host` or `/\\host` would lead to another host; any such value falls back to `/`."""
+    if not isinstance(target, str) or not target.startswith("/") or target.startswith(("//", "/\\")):
+        return "/"
+    if "\\" in target or any(ord(ch) < 0x20 or ord(ch) == 0x7F for ch in target):
+        return "/"
+    parts = urlsplit(target)
+    if parts.scheme or parts.netloc:
+        return "/"
+    return target
