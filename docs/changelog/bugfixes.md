@@ -20,6 +20,42 @@
   name or number. Check it by its worker and a new PVC, not by its name.
 - **Regression risk:** none; documentation only.
 
+### restock
+
+Found by code review and fixed before the first release.
+
+#### Login `next` could redirect off the site (2026-12-12)
+- **Problem:** `/login?next=/<TAB>/evil.example` passed the check. Browsers strip the tab, so the redirect became `//evil.example`.
+- **Root cause:** `safe_next` only checked for a leading `//`.
+- **Fix:** `services/auth.py` `safe_next` rejects control characters and backslashes, and requires no scheme or host after `urlsplit`.
+- **Regression risk:** low; odd `next` values now land on `/`.
+
+#### CSV import could return 500 (2026-12-12)
+- **Problem:** a stock value of over 4300 digits, or a field over the csv module's 131072-character limit, crashed the import.
+- **Root cause:** `int()` has a digit limit and `csv.reader` raises `csv.Error`; neither was handled.
+- **Fix:** `services/stock.py` checks the length before `int()`, and turns `csv.Error` into a normal "not a valid CSV" problem.
+- **Regression risk:** low; only invalid files are affected.
+
+#### A stock check could add a line to an order that had just been sent (2026-12-12)
+- **Problem:** a check running while an order was approved could add a line the supplier's email never had; the product then looked
+  "on order" forever.
+- **Root cause:** the check read the draft without locking it.
+- **Fix:** `services/checker.py` selects the draft `FOR UPDATE`, so an approve in flight finishes first. A test that could have left a
+  checker thread running on PostgreSQL now always uses SQLite.
+- **Regression risk:** low; the check may wait a moment for an approve. The PostgreSQL-only tests have not been run yet.
+
+#### A second approve could still see the order as a draft (2026-12-12)
+- **Problem:** after the first approve sent the email, a second one could see the status `draft` and send again.
+- **Root cause:** the order lock returned an order already loaded in the session without refreshing it.
+- **Fix:** `services/orders.py` adds `populate_existing` to the locking select.
+- **Regression risk:** low; the order is re-read on every action.
+
+#### Uploads had no request-size limit (2026-12-12)
+- **Problem:** the 1 MB check ran only after the whole request body was accepted.
+- **Root cause:** `MAX_CONTENT_LENGTH` was not set.
+- **Fix:** `restock/__init__.py` sets `MAX_CONTENT_LENGTH`, and the 413 handler in `blueprints/stock/routes.py` shows the import page with a message.
+- **Regression risk:** low; only requests over about 1.1 MB are refused.
+
 ### linux-quiz
 
 #### UAT smoke test failed with 502 just after an update (2026-12-07)
