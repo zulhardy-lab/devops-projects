@@ -142,7 +142,31 @@ def test_logout(logged_in):
     assert logged_in.get("/").headers["Location"].startswith("/login")
 
 
+def _flashes(client):
+    with client.session_transaction() as sess:
+        return [(category, message) for category, message in sess.get("_flashes", [])]
+
+
 def test_csrf_enforced_on_login(app, client):
     app.config["WTF_CSRF_ENABLED"] = True
     response = client.post("/login", data={"username": "manager", "password": "test-manager-pw"})
-    assert response.status_code == 400
+    assert response.status_code == 302 and response.headers["Location"] == "/login"
+    assert client.get("/").headers["Location"].startswith("/login")  # not signed in
+
+
+def test_expired_session_post_goes_to_login(app, client):
+    app.config["WTF_CSRF_ENABLED"] = True
+    response = client.post("/demo/simulate", data={"csrf_token": "from-an-old-session"})
+    assert response.status_code == 302 and response.headers["Location"] == "/login"
+    assert ("warning", "Your session expired; please sign in again.") in _flashes(client)
+
+
+def test_expired_form_while_signed_in_goes_back(app, logged_in):
+    app.config["WTF_CSRF_ENABLED"] = True
+    response = logged_in.post("/stock/change", data={}, headers={"Referer": "http://localhost/stock/change?product=3"})
+    assert response.status_code == 302 and response.headers["Location"] == "/stock/change?product=3"
+    assert ("warning", "The form expired; please try again.") in _flashes(logged_in)
+    for referer in ("https://evil.example/x", "http://evil.example/stock", "//evil.example/x", None):
+        headers = {"Referer": referer} if referer else {}
+        response = logged_in.post("/demo/simulate", data={}, headers=headers)
+        assert response.headers["Location"] == "/", referer

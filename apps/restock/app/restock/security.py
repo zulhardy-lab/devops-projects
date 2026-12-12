@@ -1,4 +1,7 @@
-from flask import current_app, request
+from urllib.parse import urlsplit
+
+from flask import current_app, flash, redirect, request
+from flask_wtf.csrf import CSRFError
 
 
 def client_ip() -> str:
@@ -23,5 +26,28 @@ def _security_headers(response):
     return response
 
 
+def _same_site_referrer() -> str:
+    """The page the form came from, as a path on this site, or `/`."""
+    from restock.services.auth import safe_next
+
+    parts = urlsplit(request.referrer or "")
+    if parts.netloc != request.host:
+        return "/"
+    return safe_next(parts.path + (f"?{parts.query}" if parts.query else ""))
+
+
+def _csrf_error(_error):
+    """A form posted with a missing or stale token, usually after the session cookie expired: send the person
+    somewhere useful instead of a bare 400."""
+    from restock.services.auth import is_logged_in
+
+    if not is_logged_in():
+        flash("Your session expired; please sign in again.", "warning")
+        return redirect("/login")
+    flash("The form expired; please try again.", "warning")
+    return redirect(_same_site_referrer())
+
+
 def register(app) -> None:
     app.after_request(_security_headers)
+    app.register_error_handler(CSRFError, _csrf_error)
