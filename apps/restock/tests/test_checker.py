@@ -4,6 +4,7 @@ from datetime import datetime, timedelta, timezone
 import pytest
 from sqlalchemy import select
 
+from restock import create_app
 from restock.extensions import db
 from restock.models import AuditEntry, PoLine, PurchaseOrder
 from restock.services.app_settings import get_setting
@@ -147,9 +148,16 @@ def test_locks_are_free_on_sqlite(db_session):
     assert wait_lock(CHECK_LOCK_ID) is True
 
 
-def test_background_checker_not_started_on_sqlite(app):
-    app.config["RUN_CHECKER"] = True
-    assert start_background_checker(app) is None
+def test_background_checker_not_started_on_sqlite(monkeypatch, tmp_path):
+    # Always SQLite, even when TEST_DATABASE_URL is set, so no real checker thread can start.
+    monkeypatch.setenv("DATABASE_URL", "sqlite:///" + (tmp_path / "sqlite.db").as_posix())
+    monkeypatch.setenv("SECRET_KEY", "test-only-key")
+    monkeypatch.setenv("RUN_CHECKER", "true")
+    sqlite_app = create_app("testing")
+    assert sqlite_app.config["RUN_CHECKER"] is True
+    assert start_background_checker(sqlite_app) is None
+    with sqlite_app.app_context():
+        db.engine.dispose()
 
 
 def test_background_checker_not_started_without_flag(app):

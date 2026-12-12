@@ -62,8 +62,8 @@ def run_check(actor: str, now: datetime | None = None) -> CheckResult:
     for supplier_id, products in by_supplier.items():
         draft = db.session.scalars(
             select(PurchaseOrder).where(PurchaseOrder.supplier_id == supplier_id, PurchaseOrder.status == "draft")
-            .order_by(PurchaseOrder.id)
-        ).first()
+            .order_by(PurchaseOrder.id).with_for_update()
+        ).first()  # row lock: an approve in flight finishes first, so we never add a line to an order already sent
         is_new = draft is None
         if is_new:
             draft = PurchaseOrder(supplier_id=supplier_id, status="draft", created_by=actor)
