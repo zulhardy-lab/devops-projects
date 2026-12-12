@@ -39,13 +39,18 @@ def create_app(config_name: str | None = None) -> Flask:
     csrf.init_app(app)
     limiter.init_app(app)
 
-    from restock import cli, models, security  # noqa: F401  (models register their tables on db.metadata)
+    from restock import cli, filters, models, security  # noqa: F401  (models register their tables on db.metadata)
     from restock.blueprints.health import bp as health_bp
 
     from restock.blueprints.auth import bp as auth_bp
+    from restock.blueprints.stock import bp as stock_bp
+    from restock.blueprints.suppliers import bp as suppliers_bp
 
     app.register_blueprint(health_bp)
     app.register_blueprint(auth_bp)
+    app.register_blueprint(stock_bp)
+    app.register_blueprint(suppliers_bp)
+    filters.register(app)
     cli.register(app)
     app.before_request(_require_login)
     security.register(app)

@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% from "_macros.html" import field %}
+{% block title %}{{ title }} - Restock{% endblock %}
+{% block content %}
+<div class="form-narrow">
+  <h1 class="h3 mb-3">{{ title }}</h1>
+  <form method="post" novalidate>
+    {{ form.hidden_tag() }}
+    {{ field(form.name) }}
+    {{ field(form.email, "Purchase orders are emailed here.") }}
+    {{ field(form.lead_time_days) }}
+    <button class="btn btn-primary" type="submit">Save</button>
+    <a class="btn btn-link" href="{{ url_for('suppliers.index') }}">Cancel</a>
+  </form>
+</div>
+{% endblock %}

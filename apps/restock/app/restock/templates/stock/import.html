@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% from "_macros.html" import field %}
+{% block title %}Import stock count - Restock{% endblock %}
+{% block content %}
+<div class="form-narrow">
+  <h1 class="h3 mb-3">Import stock count</h1>
+  <p>Upload a CSV with the header <code>sku,stock</code> and one row per product (up to 1 MB and 1000 rows).
+     If any row is wrong, nothing is imported.</p>
+  {% if problems %}
+  <div class="alert alert-danger" role="alert">
+    <p class="mb-1">Nothing was imported. Fix these and upload again:</p>
+    <ul class="mb-0">{% for problem in problems %}<li>{{ problem }}</li>{% endfor %}</ul>
+  </div>
+  {% endif %}
+  <form method="post" enctype="multipart/form-data" novalidate>
+    {{ form.hidden_tag() }}
+    {{ field(form.file) }}
+    <button class="btn btn-primary" type="submit">Import</button>
+    <a class="btn btn-link" href="{{ url_for('stock.index') }}">Cancel</a>
+  </form>
+</div>
+{% endblock %}

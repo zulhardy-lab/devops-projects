@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}Suppliers - Restock{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+  <h1 class="h3 mb-0">Suppliers</h1>
+  <a class="btn btn-outline-primary btn-sm" href="{{ url_for('suppliers.new') }}">New supplier</a>
+</div>
+<table class="table table-hover align-middle">
+  <thead><tr><th>Name</th><th>Email</th><th class="num">Lead time (days)</th><th class="num">Products</th><th></th></tr></thead>
+  <tbody>
+  {% for s in suppliers %}
+    <tr>
+      <td>{{ s.name }}</td><td>{{ s.email }}</td>
+      <td class="num">{{ s.lead_time_days }}</td><td class="num">{{ s.products | length }}</td>
+      <td class="text-end"><a href="{{ url_for('suppliers.edit', id=s.id) }}">Edit</a></td>
+    </tr>
+  {% else %}
+    <tr><td colspan="5" class="text-body-secondary">No suppliers yet.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endblock %}

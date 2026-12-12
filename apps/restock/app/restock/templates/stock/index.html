@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% from "_macros.html" import status_badge %}
+{% block title %}Stock - Restock{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
+  <h1 class="h3 mb-0">Stock</h1>
+  <div class="d-flex gap-2">
+    <a class="btn btn-outline-primary btn-sm" href="{{ url_for('stock.change') }}">Record stock change</a>
+    <a class="btn btn-outline-primary btn-sm" href="{{ url_for('stock.import_csv') }}">Import stock count</a>
+    <a class="btn btn-outline-primary btn-sm" href="{{ url_for('stock.product_new') }}">New product</a>
+  </div>
+</div>
+{% if waiting %}
+<div class="alert alert-warning" role="status">{{ waiting }} order{{ "" if waiting == 1 else "s" }} waiting for approval</div>
+{% endif %}
+<p class="text-body-secondary">
+  Last check: {{ last_check_at | localtime }}{% if last_check_summary %} &middot; {{ last_check_summary }}{% endif %}
+</p>
+<div class="table-responsive">
+<table class="table table-hover align-middle">
+  <thead>
+    <tr>
+      <th>Product</th><th>SKU</th><th class="num">Stock</th><th class="num">Reorder point</th>
+      <th class="num">Days left</th><th class="num">Unit cost</th><th>Supplier</th><th>Status</th><th></th>
+    </tr>
+  </thead>
+  <tbody>
+  {% for p, status, left in rows %}
+    <tr data-sku="{{ p.sku }}">
+      <td>{{ p.name }} <span class="text-body-secondary small">{{ p.unit }}</span></td>
+      <td><code>{{ p.sku }}</code></td>
+      <td class="num">{{ p.stock }}</td>
+      <td class="num">{{ p.reorder_point }}</td>
+      <td class="num" data-days-left="{{ '\u2014' if left is none else '%.1f' % left }}">{{ "\u2014" if left is none else "%.1f" % left }}</td>
+      <td class="num">{{ p.unit_cost | money }}</td>
+      <td>{{ p.supplier.name }}</td>
+      <td>{{ status_badge(status) }}</td>
+      <td class="text-end"><a href="{{ url_for('stock.product_edit', id=p.id) }}">Edit</a></td>
+    </tr>
+  {% else %}
+    <tr><td colspan="9" class="text-body-secondary">No products yet.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% endblock %}
