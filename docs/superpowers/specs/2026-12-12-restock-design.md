@@ -1,6 +1,6 @@
 # Design: Restock, automatic stock replenishment (`apps/restock/`)
 
-Date: 2026-12-12. Status: **draft, waiting for approval**. Size: project.
+Date: 2026-12-12. Status: **approved** (2026-12-12). Size: project.
 
 ## 1. Intent
 
