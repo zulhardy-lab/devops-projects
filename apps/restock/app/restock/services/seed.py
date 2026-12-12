@@ -76,11 +76,18 @@ def seed_demo_data() -> bool:
     return True
 
 
+def _lock_shop() -> None:
+    """Waits for order actions and stock writes in flight to finish, taking the rows in the same order they do
+    (orders, then products, by id), so the deletes below never deadlock or break a foreign key."""
+    for model in (PurchaseOrder, Product):
+        db.session.execute(select(model.id).order_by(model.id).with_for_update()).all()
+
+
 def _clear_shop() -> None:
     """Empties the shop in foreign-key order. Keeps the audit log and the app settings (the session key)."""
     for model in (PoLine, PurchaseOrder, StockMovement, Product, Supplier):
         db.session.execute(delete(model))
-    db.session.expire_all()
+    db.session.expunge_all()  # SQLite reuses ids: no object from before may stand in for a new row
 
 
 def reset_demo_data(actor: str = "manager") -> bool:
@@ -88,6 +95,7 @@ def reset_demo_data(actor: str = "manager") -> bool:
     if not wait_lock(CHECK_LOCK_ID):
         db.session.rollback()
         return False
+    _lock_shop()
     _clear_shop()
     seed_demo_data()
     record(actor, "demo.reset", details="demo shop restored")

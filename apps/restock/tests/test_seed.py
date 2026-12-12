@@ -70,3 +70,37 @@ def test_reset_gives_up_when_the_check_lock_is_busy(db_session, monkeypatch):
     monkeypatch.setattr(seed, "wait_lock", lambda lock_id: False)
     assert seed.reset_demo_data() is False
     assert _count(AuditEntry) == 0
+
+
+def test_reset_locks_orders_then_products_before_deleting(db_session):
+    from sqlalchemy import event
+
+    seed.seed_demo_data()
+    db_session.commit()
+    seen = []
+
+    def spy(state):
+        statement = state.statement
+        table = getattr(getattr(statement, "table", None), "name", None)
+        if state.is_delete:
+            seen.append(("delete", table))
+        elif state.is_select and statement._for_update_arg is not None:
+            seen.append(("lock", statement.column_descriptions[0]["entity"].__tablename__))
+
+    event.listen(db_session, "do_orm_execute", spy)
+    try:
+        assert seed.reset_demo_data() is True
+    finally:
+        event.remove(db_session, "do_orm_execute", spy)
+    assert seen[:3] == [("lock", "purchase_orders"), ("lock", "products"), ("delete", "po_lines")]
+
+
+def test_reset_leaves_no_stale_objects_in_the_session(db_session):
+    """SQLite reuses ids, so an object kept from before the reset could stand in for a new row."""
+    seed.seed_demo_data()
+    db_session.commit()
+    simulate_day(rng=random.Random(1))
+    db_session.commit()
+    loaded = list(db_session.scalars(select(Product))) + list(db_session.scalars(select(AuditEntry)))
+    assert seed.reset_demo_data() is True
+    assert [obj for obj in loaded if obj in db_session] == []

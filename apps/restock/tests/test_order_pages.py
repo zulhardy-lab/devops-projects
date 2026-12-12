@@ -236,3 +236,15 @@ def test_every_page_needs_login(client, db_session):
     for path in ("/check", "/demo/simulate", "/demo/reset", f"/orders/{po_id}/approve"):
         response = client.post(path)
         assert response.status_code == 302 and "/login" in response.headers["Location"], path
+
+
+def test_reset_blocked_by_another_change_is_a_message(logged_in, monkeypatch):
+    from sqlalchemy.exc import OperationalError
+
+    def busy(actor):
+        raise OperationalError("DELETE FROM products", {}, Exception("deadlock detected"))
+
+    monkeypatch.setattr("restock.blueprints.demo.routes.reset_demo_data", busy)
+    response = logged_in.post("/demo/reset", data={"confirm": "y"})
+    assert response.status_code == 302
+    assert "Another change was in progress; try again." in _flashes(logged_in)

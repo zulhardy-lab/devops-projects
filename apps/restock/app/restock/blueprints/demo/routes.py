@@ -1,6 +1,7 @@
 import random
 
 from flask import flash, redirect, render_template, request, url_for
+from sqlalchemy.exc import DBAPIError
 
 from restock.blueprints.demo import bp
 from restock.extensions import db
@@ -25,7 +26,14 @@ def simulate():
 def reset():
     if not request.form.get("confirm"):
         flash("Tick the box to confirm the reset. Nothing was deleted.", "warning")
-    elif reset_demo_data("manager"):
+        return redirect(url_for("demo.index"))
+    try:
+        restored = reset_demo_data("manager")
+    except DBAPIError:  # e.g. a deadlock with an action that started first; nothing was deleted
+        db.session.rollback()
+        flash("Another change was in progress; try again.", "warning")
+        return redirect(url_for("demo.index"))
+    if restored:
         flash("Demo data restored.", "success")
     else:
         flash("A stock check is running. Try again in a moment.", "warning")
