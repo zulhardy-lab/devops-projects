@@ -108,11 +108,6 @@ def test_import_rejects_duplicates_bad_numbers_and_big_files(db_session):
         "line 6: stock must be a whole number 0\u2013100000",
         "line 7: stock must be a whole number 0\u2013100000",
     ]
-    rows = b"sku,stock\n" + b"".join(b"A,1\n" for _ in range(1001))
-    with pytest.raises(CsvImportError):
-        stock.import_stock_csv(rows)
-    with pytest.raises(CsvImportError):
-        stock.import_stock_csv(b"sku,stock\n" + b"#" * 1_000_000)
     with pytest.raises(CsvImportError):
         stock.import_stock_csv(b"name,qty\nA,1\n")
     with pytest.raises(CsvImportError):
@@ -142,3 +137,47 @@ def test_open_product_ids(db_session):
         ids[status] = product.id
     db_session.flush()
     assert stock.open_product_ids() == {ids["draft"], ids["sent"], ids["send_failed"]}
+
+
+def make_many(session, count):
+    supplier = make_supplier(session)
+    session.add_all(
+        Product(sku=f"S{i}", name=f"P{i}", unit="each", stock=0, reorder_point=0, reorder_qty=1,
+                unit_cost=1, daily_sales=0, supplier=supplier)
+        for i in range(count)
+    )
+    session.flush()
+
+
+def csv_of(count):
+    return b"sku,stock\n" + b"".join(f"S{i},1\n".encode() for i in range(count))
+
+
+def test_import_row_limit(db_session):
+    make_many(db_session, 1001)
+    assert stock.import_stock_csv(csv_of(1000)).changed == 1000
+    with pytest.raises(CsvImportError) as err:
+        stock.import_stock_csv(csv_of(1001))
+    assert err.value.problems == ["The file has more than 1000 rows."]
+
+
+def test_import_size_limit(db_session):
+    make_many(db_session, 1)
+    assert stock.import_stock_csv(b"sku,stock\nS0,1\n" + b"\n" * 900_000).changed == 1
+    with pytest.raises(CsvImportError) as err:
+        stock.import_stock_csv(b"sku,stock\nS0,1\n" + b"\n" * 1_000_000)
+    assert err.value.problems == ["The file is larger than 1 MB."]
+
+
+def test_import_huge_number_is_a_normal_problem(db_session):
+    make_many(db_session, 1)
+    with pytest.raises(CsvImportError) as err:
+        stock.import_stock_csv(b"sku,stock\nS0," + b"9" * 5000 + b"\n")
+    assert err.value.problems == ["line 2: stock must be a whole number 0\u2013100000"]
+
+
+def test_import_oversized_field_is_a_csv_error(db_session):
+    make_many(db_session, 1)
+    with pytest.raises(CsvImportError) as err:
+        stock.import_stock_csv(b"sku,stock\nS0," + b"1" * 200_000 + b"\n")
+    assert err.value.problems == ["The file is not a valid CSV."]

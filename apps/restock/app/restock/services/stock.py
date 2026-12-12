@@ -83,15 +83,18 @@ def _parse_csv(data: bytes) -> list[tuple[int, str, str]]:
     if header is None or [cell.strip().lower() for cell in header] != ["sku", "stock"]:
         raise CsvImportError(["The first line must be the header: sku,stock"])
     rows, problems = [], []
-    for row in reader:
-        if not any(cell.strip() for cell in row):
-            continue
-        if len(rows) >= MAX_CSV_ROWS:
-            raise CsvImportError([f"The file has more than {MAX_CSV_ROWS} rows."])
-        if len(row) != 2:
-            problems.append(f"line {reader.line_num}: expected two columns, sku and stock")
-            continue
-        rows.append((reader.line_num, row[0].strip(), row[1].strip()))
+    try:
+        for row in reader:
+            if not any(cell.strip() for cell in row):
+                continue
+            if len(rows) >= MAX_CSV_ROWS:
+                raise CsvImportError([f"The file has more than {MAX_CSV_ROWS} rows."])
+            if len(row) != 2:
+                problems.append(f"line {reader.line_num}: expected two columns, sku and stock")
+                continue
+            rows.append((reader.line_num, row[0].strip(), row[1].strip()))
+    except csv.Error:
+        raise CsvImportError(["The file is not a valid CSV."]) from None
     if problems:
         raise CsvImportError(problems)
     return rows
@@ -111,7 +114,7 @@ def import_stock_csv(data: bytes, actor: str = "manager") -> ImportResult:
         if sku not in products:
             problems.append(f"line {line}: unknown SKU '{sku}'")
             continue
-        if not (text.isascii() and text.isdigit() and int(text) <= MAX_STOCK):
+        if not (len(text) <= 6 and text.isascii() and text.isdigit() and int(text) <= MAX_STOCK):
             problems.append(f"line {line}: {STOCK_PROBLEM}")
             continue
         targets.append((products[sku], int(text)))
