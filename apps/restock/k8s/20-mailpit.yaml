@@ -1,0 +1,93 @@
+# Mailpit: the test inbox. The app sends purchase-order emails to it over SMTP; nothing leaves the cluster (no
+# relay is configured). Its web UI is served under /mailpit on the app's own host (k8s/50-ingress.yaml).
+#
+# ONE replica on purpose: the inbox lives in this pod, so two replicas would split the mail between two inboxes
+# and the page you open would show only half of it. If the pod is down, the app's send fails and the order shows
+# "Send failed, Retry"; nothing is lost. The messages are fake demo data, so an emptyDir (gone when the pod is
+# replaced) is enough.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: APP_NAME-mailpit
+  labels:
+    app: APP_NAME-mailpit
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: APP_NAME-mailpit
+  template:
+    metadata:
+      labels:
+        app: APP_NAME-mailpit
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 30
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10002
+        runAsGroup: 10002
+        fsGroup: 10002
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: mailpit
+          # Mailpit v1.35.0, pinned by digest (multi-arch index: amd64, arm64, 386), digest looked up 2026-12-12.
+          image: docker.io/axllent/mailpit:v1.35.0@sha256:e8e223dffcee725fc0e54371980e4c640a8994bcc38426a381f71988ef0749ec
+          env:
+            # Web UI under /mailpit, so it can share the app's host.
+            - name: MP_WEBROOT
+              value: mailpit
+            - name: MP_DATABASE
+              value: /data/mailpit.db
+          ports:
+            - name: smtp
+              containerPort: 1025
+            - name: http
+              containerPort: 8025
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              cpu: 100m
+              memory: 128Mi
+          # The image has no shell or sleep program, so the built-in sleep action is used (Kubernetes 1.30+).
+          lifecycle:
+            preStop:
+              sleep:
+                seconds: 5
+          readinessProbe:
+            tcpSocket:
+              port: http
+            periodSeconds: 5
+          livenessProbe:
+            tcpSocket:
+              port: http
+            periodSeconds: 10
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: data
+              mountPath: /data
+      volumes:
+        - name: data
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: APP_NAME-mailpit
+spec:
+  selector:
+    app: APP_NAME-mailpit
+  ports:
+    - name: smtp
+      port: 1025
+      targetPort: smtp
+    - name: http
+      port: 8025
+      targetPort: http

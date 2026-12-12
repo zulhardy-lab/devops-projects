@@ -1,0 +1,152 @@
+# scripts/deploy.sh fills in this app's name, image and ingress host.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: APP_NAME
+  labels:
+    app: APP_NAME
+spec:
+  # At least 2 pods, spread across the workers for availability (see topologySpreadConstraints).
+  replicas: 2
+  selector:
+    matchLabels:
+      app: APP_NAME
+  template:
+    metadata:
+      labels:
+        app: APP_NAME
+    spec:
+      # Spread exactly as apps/template: at least one pod on each worker. nodeTaintsPolicy: Honor leaves out
+      # nodes the pod cannot run on; matchLabelKeys counts only this rollout's pods during an update.
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: DoNotSchedule
+          nodeTaintsPolicy: Honor
+          matchLabelKeys:
+            - pod-template-hash
+          labelSelector:
+            matchLabels:
+              app: APP_NAME
+      # The pod never talks to the Kubernetes API.
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+        # Migrates the database and seeds the demo data before the app starts. Both pods may run it at
+        # once: it takes a Postgres advisory lock, so the second waits and then finds nothing to do. A failure
+        # stops this pod's start, so the old pods keep serving.
+        - name: prepare
+          image: APP_IMAGE
+          command: ["flask", "--app", "wsgi", "restock", "prepare"]
+          env:
+            - &db-password
+              name: DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  # Created by CloudNativePG for the database's owner (k8s/10-db-cluster.yaml).
+                  name: APP_NAME-pg-app
+                  key: password
+            # APP_NAME-pg-rw always points at the current primary, also after a failover. connect_timeout: a
+            # request during a failover fails after 5 s instead of hanging; pool_pre_ping drops dead connections.
+            - &database-url
+              name: DATABASE_URL
+              value: postgresql+psycopg://restock:$(DB_PASSWORD)@APP_NAME-pg-rw:5432/restock?connect_timeout=5
+            # Never fall back to the in-memory database here.
+            - &require-database
+              name: REQUIRE_DATABASE
+              value: "true"
+            - &restock-config
+              name: RESTOCK_CONFIG
+              value: production
+            # The manager's login password, a random value created from generated-secrets. REQUIRE_DATABASE
+            # makes the app refuse to start without it.
+            - &manager-password
+              name: MANAGER_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: restock-manager
+                  key: password
+            # Purchase-order emails go to Mailpit (k8s/20-mailpit.yaml).
+            - &smtp-host
+              name: SMTP_HOST
+              value: APP_NAME-mailpit
+            - &smtp-port
+              name: SMTP_PORT
+              value: "1025"
+            # uat checks stock every 60 s, prd every 900 s (CHECK_INTERVAL_SECONDS would override).
+            - &restock-env
+              name: RESTOCK_ENV
+              value: APP_ENV
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      containers:
+        - name: app
+          image: APP_IMAGE
+          # The same variables as prepare (YAML aliases), plus the stock check, which only the web pods run.
+          env:
+            - *db-password
+            - *database-url
+            - *require-database
+            - *restock-config
+            - *manager-password
+            - *smtp-host
+            - *smtp-port
+            - *restock-env
+            - name: RUN_CHECKER
+              value: "true"
+          ports:
+            - name: http
+              containerPort: 8080
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi
+          # On update, keep serving for a moment before SIGTERM: gunicorn stops accepting as soon as it gets it,
+          # and Traefik drops the pod a little later, so requests in between got 502.
+          lifecycle:
+            preStop:
+              exec:
+                command: ["sleep", "10"]
+          # Ready only when the database answers; alive as long as the process serves.
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: http
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 10
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}

@@ -1,0 +1,26 @@
+# scripts/deploy.sh fills in the UAT or PRD address. Traefik is built into k3s.
+# /mailpit (the test inbox) is listed before /, and Traefik prefers the longer prefix anyway.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: APP_NAME
+spec:
+  ingressClassName: traefik
+  rules:
+    - host: APP_INGRESS_HOST
+      http:
+        paths:
+          - path: /mailpit
+            pathType: Prefix
+            backend:
+              service:
+                name: APP_NAME-mailpit
+                port:
+                  number: 8025
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: APP_NAME
+                port:
+                  name: http
