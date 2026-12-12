@@ -65,3 +65,11 @@ def db_session(app):
     with app.app_context():
         yield db.session
 
+
+
+@pytest.fixture
+def logged_in(client):
+    """The test client, signed in as the manager."""
+    response = client.post("/login", data={"username": "manager", "password": "test-manager-pw"})
+    assert response.status_code == 302
+    return client

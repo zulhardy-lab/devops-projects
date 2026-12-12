@@ -42,7 +42,11 @@ def create_app(config_name: str | None = None) -> Flask:
     from restock import models, security  # noqa: F401  (models register their tables on db.metadata)
     from restock.blueprints.health import bp as health_bp
 
+    from restock.blueprints.auth import bp as auth_bp
+
     app.register_blueprint(health_bp)
+    app.register_blueprint(auth_bp)
+    app.before_request(_require_login)
     security.register(app)
     app.context_processor(lambda: _nav_context(app))
 
@@ -72,6 +76,21 @@ class _KeyLoadingSessionInterface(SecureCookieSessionInterface):
 
             app.config["SECRET_KEY"] = get_or_create_secret_key()
         return super().open_session(app, request)
+
+
+def _require_login():
+    """Default deny: everything but the public endpoints needs the manager login. An unknown path
+    (no endpoint) counts as protected, so it also goes to the login page."""
+    from urllib.parse import quote
+
+    from flask import redirect, request
+
+    from restock.services.auth import PUBLIC_ENDPOINTS, is_logged_in
+
+    if request.endpoint in PUBLIC_ENDPOINTS or is_logged_in():
+        return None
+    target = request.full_path.rstrip("?") if request.method in ("GET", "HEAD") else "/"
+    return redirect("/login?next=" + quote(target, safe=""))
 
 
 def _nav_context(app: Flask) -> dict:
