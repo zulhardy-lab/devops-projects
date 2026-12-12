@@ -34,9 +34,12 @@ headers="$(curl "${curl_args[@]}" -o /dev/null -D - "${base}/login")"
 page="$(curl "${curl_args[@]}" "${base}/login")"
 [[ "${page}" == *'name="csrf_token"'* ]] || fail "/login has no csrf_token field"
 
-echo "== POST /login without a CSRF token is refused"
-code="$(curl "${curl_args[@]}" -o /dev/null -w '%{http_code}' -d "password=anything" "${base}/login")"
-[ "${code}" = "400" ] || fail "POST /login without CSRF token returned ${code}, expected 400"
+echo "== POST /login without a CSRF token is refused (sent back to the login page)"
+headers="$(curl "${curl_args[@]}" -o /dev/null -D - -d "password=anything" "${base}/login")"
+code="$(head -n 1 <<<"${headers}" | awk '{print $2}')"
+location="$(grep -i '^location:' <<<"${headers}" | tr -d '\r' | awk '{print $2}' || true)"
+[ "${code}" = "302" ] && [[ "${location}" == */login ]] \
+  || fail "POST /login without CSRF token returned ${code} to '${location}', expected 302 to /login"
 
 echo "== GET /does-not-exist goes to the login page first"
 headers="$(curl "${curl_args[@]}" -o /dev/null -D - "${base}/does-not-exist")"

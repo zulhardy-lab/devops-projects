@@ -240,9 +240,10 @@ bash apps/restock/tests/unit.sh                                   # unit tests a
 bash apps/restock/tests/integration.sh http://localhost:8080      # against a running instance
 ```
 
-`integration.sh` checks `/healthz`, `/readyz`, that `/` redirects to the login page and that the login form has a
-CSRF token. It never logs in, because the pipeline cannot read the password. CI runs it against the bare image
-before deploying, and through the Ingress after.
+`integration.sh` checks `/healthz`, `/readyz`, that `/` redirects to the login page, that the login form has a
+CSRF token and that a login posted without one is sent back to the login page. It never logs in, because the
+pipeline cannot read the password. CI runs it against the bare image before deploying, and through the Ingress
+after.
 
 **Not verified yet:** with `TEST_DATABASE_URL` set, `unit.sh` runs the whole suite on PostgreSQL instead of SQLite,
 including the two tests marked `postgres`, which are skipped otherwise: two checks at once run only once, and two
