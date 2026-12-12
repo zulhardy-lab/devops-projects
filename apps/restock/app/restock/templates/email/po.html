@@ -1,0 +1,23 @@
+<!doctype html>
+<html>
+<body style="font-family: Arial, sans-serif; color: #222;">
+  <h2>{{ shop_name }}</h2>
+  <p><strong>Purchase order {{ po.number }}</strong><br>Date: {{ today }}<br>To: {{ supplier.name }}</p>
+  <table style="border-collapse: collapse;">
+    <tr>
+      <th align="left">SKU</th><th align="left">Product</th>
+      <th align="right">Qty</th><th align="right">Unit cost</th><th align="right">Line total</th>
+    </tr>
+    {% for line in lines %}
+    <tr>
+      <td>{{ line.sku }}</td><td>{{ line.name }} ({{ line.unit }})</td>
+      <td align="right">{{ line.quantity }}</td><td align="right">{{ line.unit_cost }}</td>
+      <td align="right">{{ line.total }}</td>
+    </tr>
+    {% endfor %}
+    <tr><td colspan="4" align="right"><strong>Total</strong></td><td align="right"><strong>{{ total }}</strong></td></tr>
+  </table>
+  <p>Expected delivery: {{ expected }}</p>
+  <p>Please confirm by replying to this email.</p>
+</body>
+</html>

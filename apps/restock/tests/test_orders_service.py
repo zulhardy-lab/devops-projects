@@ -1,0 +1,156 @@
+from datetime import date
+from decimal import Decimal
+
+import pytest
+from sqlalchemy import select
+
+from restock.extensions import db
+from restock.models import AuditEntry, StockMovement
+from restock.services.mailer import MailError
+from restock.services.orders import (
+    OrderError, approve_and_send, mark_received, reject, retry_send, update_quantities)
+from tests.helpers import make_draft, make_product, make_supplier
+
+
+class Outbox:
+    def __init__(self, error=None):
+        self.emails = []
+        self.error = error
+
+    def __call__(self, email):
+        if self.error:
+            raise self.error
+        self.emails.append(email)
+
+
+def actions():
+    return [e.action for e in db.session.scalars(select(AuditEntry).order_by(AuditEntry.id))]
+
+
+@pytest.fixture
+def draft(db_session):
+    supplier = make_supplier(db_session)
+    a = make_product(db_session, supplier, sku="A", stock=2)
+    b = make_product(db_session, supplier, sku="B", stock=0)
+    po = make_draft(db_session, supplier, [(a, 20), (b, 5)])
+    db_session.commit()
+    return po
+
+
+def test_approve_sends_once(draft):
+    outbox = Outbox()
+    po = approve_and_send(draft.id, deliver=outbox)
+    assert len(outbox.emails) == 1
+    assert po.status == "sent" and po.sent_at is not None and po.send_error is None
+    assert po.email_text == outbox.emails[0].text
+    assert po.number in po.email_text
+    assert actions() == ["po.approved", "po.sent"]
+
+
+def test_double_approve_sends_once(draft):
+    outbox = Outbox()
+    approve_and_send(draft.id, deliver=outbox)
+    again = approve_and_send(draft.id, deliver=outbox)
+    assert len(outbox.emails) == 1
+    assert again.status == "sent"
+    assert actions() == ["po.approved", "po.sent"]
+
+
+def test_send_failure_then_retry(draft):
+    po = approve_and_send(draft.id, deliver=Outbox(MailError("Could not reach the mail server (down)")))
+    assert po.status == "send_failed"
+    assert po.send_error == "Could not reach the mail server (down)"
+    assert po.sent_at is None
+    assert actions() == ["po.approved", "po.send_failed"]
+
+    outbox = Outbox()
+    po = retry_send(draft.id, deliver=outbox)
+    assert po.status == "sent" and po.send_error is None and po.sent_at is not None
+    assert len(outbox.emails) == 1
+    assert retry_send(draft.id, deliver=outbox).status == "sent"
+    assert len(outbox.emails) == 1
+
+
+def test_retry_failing_again_stays_failed(draft):
+    approve_and_send(draft.id, deliver=Outbox(MailError("down")))
+    po = retry_send(draft.id, deliver=Outbox(MailError("still down")))
+    assert po.status == "send_failed" and po.send_error == "still down"
+
+
+def test_cannot_approve_empty_draft(db_session):
+    po = make_draft(db_session, make_supplier(db_session), [])
+    db_session.commit()
+    outbox = Outbox()
+    with pytest.raises(OrderError):
+        approve_and_send(po.id, deliver=outbox)
+    assert outbox.emails == [] and po.status == "draft"
+
+
+def test_missing_order(db_session):
+    with pytest.raises(OrderError, match="Order not found"):
+        approve_and_send(9999, deliver=Outbox())
+
+
+def test_quantities_zero_removes_line(draft):
+    first, second = draft.lines
+    po = update_quantities(draft.id, {first.id: 0, second.id: 8})
+    assert [(l.product.sku, l.quantity) for l in po.lines] == [(second.product.sku, 8)]
+    assert actions() == ["po.quantities_changed"]
+
+
+def test_quantities_ignore_unknown_lines_and_reject_bad_values(draft):
+    line = draft.lines[0]
+    with pytest.raises(OrderError):
+        update_quantities(draft.id, {line.id: -1})
+    with pytest.raises(OrderError):
+        update_quantities(draft.id, {line.id: 100001})
+    po = update_quantities(draft.id, {123456: 3})
+    assert len(po.lines) == 2
+
+
+def test_reject_needs_reason(draft):
+    for bad in ("", "   ", "x" * 201):
+        with pytest.raises(OrderError):
+            reject(draft.id, bad)
+    assert draft.status == "draft"
+    po = reject(draft.id, " out of season ")
+    assert po.status == "rejected" and po.reject_reason == "out of season" and po.rejected_at is not None
+    assert actions() == ["po.rejected"]
+
+
+def test_receive_adds_stock(draft):
+    approve_and_send(draft.id, deliver=Outbox())
+    stocks_before = {l.product.sku: l.product.stock for l in draft.lines}
+    po = mark_received(draft.id)
+    assert po.status == "received" and po.received_at is not None
+    for line in po.lines:
+        assert line.product.stock == stocks_before[line.product.sku] + line.quantity
+    moves = list(db.session.scalars(select(StockMovement)))
+    assert sorted((m.reason, m.change) for m in moves) == [("received", 5), ("received", 20)]
+    assert actions()[-1] == "po.received"
+
+
+def test_receive_needs_a_sent_order(draft):
+    with pytest.raises(OrderError):
+        mark_received(draft.id)
+
+
+def test_stale_actions_change_nothing(draft):
+    outbox = Outbox()
+    approve_and_send(draft.id, deliver=outbox)
+    audit_before = actions()
+
+    po = approve_and_send(draft.id, deliver=outbox)
+    assert po.status == "sent" and len(outbox.emails) == 1
+    with pytest.raises(OrderError, match="already"):
+        reject(draft.id, "too late")
+    with pytest.raises(OrderError, match="already"):
+        update_quantities(draft.id, {draft.lines[0].id: 1})
+    assert actions() == audit_before
+
+    mark_received(draft.id)
+    stock = {l.product.sku: l.product.stock for l in draft.lines}
+    again = mark_received(draft.id)
+    assert again.status == "received"
+    assert {l.product.sku: l.product.stock for l in draft.lines} == stock
+    assert len(list(db.session.scalars(select(StockMovement)))) == 2
