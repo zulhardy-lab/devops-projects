@@ -2,10 +2,10 @@ from datetime import date
 from decimal import Decimal
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import select, text
 
 from restock.extensions import db
-from restock.models import AuditEntry, StockMovement
+from restock.models import AuditEntry, PurchaseOrder, StockMovement
 from restock.services.mailer import MailError
 from restock.services.orders import (
     OrderError, approve_and_send, mark_received, reject, retry_send, update_quantities)
@@ -154,3 +154,24 @@ def test_stale_actions_change_nothing(draft):
     assert again.status == "received"
     assert {l.product.sku: l.product.stock for l in draft.lines} == stock
     assert len(list(db.session.scalars(select(StockMovement)))) == 2
+
+
+def test_lock_refreshes_an_order_already_loaded(draft):
+    assert db.session.get(PurchaseOrder, draft.id).status == "draft"  # loaded, now stale
+    with db.engine.begin() as connection:
+        connection.execute(text("UPDATE purchase_orders SET status = 'sent' WHERE id = :id"), {"id": draft.id})
+    outbox = Outbox()
+    po = approve_and_send(draft.id, deliver=outbox)
+    assert outbox.emails == []
+    assert po.status == "sent"
+
+
+def test_retry_uses_the_corrected_supplier_email(draft):
+    approve_and_send(draft.id, deliver=Outbox(MailError("bad address")))
+    draft.supplier.email = "fixed@kopico.example"
+    db.session.commit()
+    outbox = Outbox()
+    po = retry_send(draft.id, deliver=outbox)
+    assert po.status == "sent"
+    assert outbox.emails[0].to == "fixed@kopico.example"
+    assert po.email_text == outbox.emails[0].text

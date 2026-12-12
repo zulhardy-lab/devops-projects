@@ -23,7 +23,7 @@ class OrderError(ValueError):
 
 
 def _lock(po_id: int) -> PurchaseOrder:
-    query = select(PurchaseOrder).where(PurchaseOrder.id == po_id).with_for_update()
+    query = select(PurchaseOrder).where(PurchaseOrder.id == po_id).with_for_update().execution_options(populate_existing=True)
     po = db.session.execute(query).scalar_one_or_none()
     if po is None:
         raise OrderError("Order not found")
