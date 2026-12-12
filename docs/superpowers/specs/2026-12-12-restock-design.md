@@ -70,6 +70,8 @@ platform (`private-homelab`):
 - The CI container test runs the image **without a database** (in-memory SQLite, one worker) and without Mailpit.
   The app must start and serve its public pages there.
 - Addresses: UAT `http://restock.192.168.0.120.nip.io/`, PRD `http://restock.192.168.0.121.nip.io/`.
+- Prices in **SGD** (shown as `S$`) and times in **Singapore time** (`Asia/Singapore`; stored as UTC). Decided by
+  the owner (2026-12-12).
 
 ## 3. Approaches
 
@@ -225,7 +227,6 @@ with the error shown, audit entry `po.send_failed`; **Retry** does the same from
 - Order quantity is a fixed `reorder_qty` per product, editable in the draft.
 - Check every 60 s in UAT and 15 min in PRD, plus **Run check now**.
 - Demo tools (simulate, reset) on in both UAT and PRD: the whole app is a demo.
-- Prices in RM and times in Malaysia time (`Asia/Kuala_Lumpur`), from your +08:00 clock; both are settings.
 - Mailpit's inbox has no login.
 
 ## 6. Left to the builder
