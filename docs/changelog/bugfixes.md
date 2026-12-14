@@ -24,6 +24,12 @@
 
 Found by code review and fixed before the first release.
 
+#### PR lint failed on the smoke test script (2026-12-14)
+- **Problem:** the PR's `lint` check (and so `quality`) failed: shellcheck SC2015 on `tests/integration.sh` line 41.
+- **Root cause:** the CSRF check used `A && B || fail`, which shellcheck flags because `fail` could also run after `B`. shellcheck is not installed locally, so it first ran in CI.
+- **Fix:** the check is an `if … then fail … fi`. The smoke test passed against a local server afterwards.
+- **Regression risk:** none; same checks, same messages.
+
 #### Login `next` could redirect off the site (2026-12-12)
 - **Problem:** `/login?next=/<TAB>/evil.example` passed the check. Browsers strip the tab, so the redirect became `//evil.example`.
 - **Root cause:** `safe_next` only checked for a leading `//`.
