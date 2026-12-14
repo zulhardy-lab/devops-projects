@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% from "_macros.html" import field %}
+{% block title %}Record stock change - Restock{% endblock %}
+{% block content %}
+<div class="form-narrow">
+  <h1 class="h3 mb-3">Record stock change</h1>
+  <form method="post" novalidate>
+    {{ form.hidden_tag() }}
+    {{ field(form.product_id) }}
+    {{ field(form.kind) }}
+    {{ field(form.quantity, "For an adjustment use a minus sign to take stock out, for example -3.") }}
+    {{ field(form.note) }}
+    <button class="btn btn-primary" type="submit">Record</button>
+    <a class="btn btn-link" href="{{ url_for('stock.index') }}">Cancel</a>
+  </form>
+</div>
+{% endblock %}

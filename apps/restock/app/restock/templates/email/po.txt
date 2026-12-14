@@ -1,0 +1,15 @@
+{{ shop_name }}
+Purchase order {{ po.number }}
+Date: {{ today }}
+
+To: {{ supplier.name }}
+
+{% for line in lines -%}
+{{ line.sku }}  {{ line.name }} ({{ line.unit }})
+    {{ line.quantity }} x {{ line.unit_cost }} = {{ line.total }}
+{% endfor %}
+Total: {{ total }}
+
+Expected delivery: {{ expected }}
+
+Please confirm by replying to this email.

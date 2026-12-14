@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}Log in - Restock{% endblock %}
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-md-5 col-lg-4">
+    <h1 class="h3 mb-3">Restock</h1>
+    {% if not configured %}
+    <div class="alert alert-warning" role="alert">The manager password is not configured, so nobody can log in.</div>
+    {% elif failed %}
+    <div class="alert alert-danger" role="alert">Wrong user name or password.</div>
+    {% endif %}
+    <form method="post" action="{{ url_for('auth.login') }}">
+      {{ form.hidden_tag() }}
+      <input type="hidden" name="next" value="{{ next_url }}">
+      <div class="mb-3">
+        {{ form.username.label(class_="form-label") }}
+        {{ form.username(class_="form-control", autocomplete="username", autofocus=True) }}
+      </div>
+      <div class="mb-3">
+        {{ form.password.label(class_="form-label") }}
+        {{ form.password(class_="form-control", autocomplete="current-password") }}
+      </div>
+      <button class="btn btn-primary" type="submit">Log in</button>
+    </form>
+  </div>
+</div>
+{% endblock %}

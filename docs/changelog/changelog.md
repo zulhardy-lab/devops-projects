@@ -4,6 +4,16 @@
 
 ### Added
 
+- `restock` app (`apps/restock`): automatic stock replenishment for a café, a case study for interviews. **Why:** shows a real
+  "a person copies data from system A to system B" problem solved, with the DevOps behind it (pipeline, PRD approval, a database that
+  survives a worker loss). **Behavior:** a background check drafts one purchase order per supplier for low products; the manager
+  approves, the app emails the supplier (to Mailpit, a test inbox at `/mailpit/`), and marking it received adds the stock back; every
+  step is in an audit log. Flask, a two-instance CloudNativePG database, 2 app pods, 1 Mailpit pod; the check runs on a thread in each
+  gunicorn worker and runs once across pods through a Postgres advisory lock. Prices in SGD, times in Singapore time.
+  **Constraints:** `apps/restock/deploy.disabled` stays until the owner has checked reserved memory on the workers (about 544Mi
+  requested, 1.6 Gi limits); mail never leaves Mailpit; no backups; the PostgreSQL-only tests have not been run anywhere yet and
+  nothing has been deployed to the cluster.
+
 - `linux-quiz` feedback on a question. **Why:** learners had no way to report a problem or suggest an improvement.
   **Behavior:** each question page has a "Submit here" form with a simple sum; feedback is saved in the new table
   `suggestions` (migration `0002_suggestions`) and read with SQL (see the app's README). **Constraints:** a host without an init

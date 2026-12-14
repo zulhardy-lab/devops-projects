@@ -1,0 +1,4 @@
+.num { text-align: right; font-variant-numeric: tabular-nums; }
+.table > :not(caption) > * > * { vertical-align: middle; }
+.status-low { font-weight: 600; }
+.form-narrow { max-width: 36rem; }
