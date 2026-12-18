@@ -4,6 +4,7 @@ from sqlalchemy import func, select
 
 from restock.extensions import db
 from restock.models import AuditEntry, PoLine, Product, PurchaseOrder, StockMovement, Supplier
+from restock.models._types import OPEN_STATUSES
 from restock.services import seed
 from restock.services.checker import run_check
 from restock.services.stock import simulate_day
@@ -47,16 +48,19 @@ def test_one_simulated_day_makes_two_to_four_low(db_session):
 def test_reset_restores_the_shop_and_keeps_audit(db_session):
     seed.seed_demo_data()
     db_session.commit()
+    history = [_count(model) for model in (PurchaseOrder, PoLine, StockMovement)]
     simulate_day(rng=random.Random(1))
     run_check("manager")
     db_session.commit()
-    assert _count(PurchaseOrder) > 0 and _count(StockMovement) > 0
+    open_orders = select(PurchaseOrder).where(PurchaseOrder.status.in_(OPEN_STATUSES))
+    assert db_session.scalars(open_orders).all() and _count(StockMovement) > history[2]
     earlier = _count(AuditEntry)
     assert earlier >= 2
 
     assert seed.reset_demo_data() is True
 
-    assert _count(PurchaseOrder) == 0 and _count(PoLine) == 0 and _count(StockMovement) == 0
+    assert db_session.scalars(open_orders).all() == []
+    assert [_count(model) for model in (PurchaseOrder, PoLine, StockMovement)] == history  # the sample history is back
     assert _count(Supplier) == 4 and 28 <= _count(Product) <= 32
     assert all(p.stock > p.reorder_point for p in db_session.scalars(select(Product)))
     actions = [a.action for a in db_session.scalars(select(AuditEntry).order_by(AuditEntry.id))]

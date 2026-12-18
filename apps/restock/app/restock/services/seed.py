@@ -1,8 +1,9 @@
-"""The demo shop: four suppliers and thirty café products, and the reset that restores them.
+"""The demo shop: four suppliers, thirty café products and three months of history, and the reset that restores them.
 
 Tuning (so a demo always has something to order): after one simulated day exactly three products are certain
 to be low, one more may be, and the rest stay well stocked. Every supplier address ends in `.example`, a
 reserved name that can never be a real mailbox."""
+from datetime import date
 from decimal import Decimal
 
 from sqlalchemy import delete, func, select
@@ -12,6 +13,8 @@ from restock.models import PoLine, Product, PurchaseOrder, StockMovement, Suppli
 from restock.services.audit import record
 from restock.services.locks import CHECK_LOCK_ID, wait_lock
 from restock.services.mailer import SHOP_NAME
+from restock.services.periods import local_today
+from restock.services.sample_history import add_sample_history
 
 __all__ = ["SHOP_NAME", "reset_demo_data", "seed_demo_data"]
 
@@ -58,8 +61,9 @@ PRODUCTS = [
 ]
 
 
-def seed_demo_data() -> bool:
-    """Adds the demo shop if there are no suppliers and no products. Does not commit."""
+def seed_demo_data(today: date | None = None) -> bool:
+    """Adds the demo shop, with sample history up to yesterday, if there are no suppliers and no products.
+    Does not commit."""
     existing = db.session.scalar(select(func.count()).select_from(Supplier)) + db.session.scalar(
         select(func.count()).select_from(Product)
     )
@@ -73,6 +77,7 @@ def seed_demo_data() -> bool:
                     unit_cost=Decimal(cost), daily_sales=sales, supplier=suppliers[index])
         )
     db.session.flush()
+    add_sample_history(today or local_today())
     return True
 
 
