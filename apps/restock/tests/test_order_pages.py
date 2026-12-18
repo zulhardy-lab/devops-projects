@@ -248,3 +248,23 @@ def test_reset_blocked_by_another_change_is_a_message(logged_in, monkeypatch):
     response = logged_in.post("/demo/reset", data={"confirm": "y"})
     assert response.status_code == 302
     assert "Another change was in progress; try again." in _flashes(logged_in)
+
+
+def test_orders_list_uses_chips_and_pill_tabs(logged_in, db_session):
+    _draft(db_session)
+    html = logged_in.get("/orders").get_data(as_text=True)
+    assert 'class="chip chip-draft">Waiting<' in html
+    tabs = html[html.index('class="tabs"'):].split("</nav>", 1)[0]
+    for key in ("waiting", "sent", "received", "rejected"):
+        assert f'href="/orders?tab={key}"' in tabs
+    assert re.search(r'<a [^>]*href="/orders\?tab=waiting"[^>]*aria-current="page"', tabs)
+    assert tabs.count('aria-current="page"') == 1
+
+
+def test_order_detail_toolbar(logged_in, db_session):
+    po_id = _draft(db_session)
+    html = logged_in.get(f"/orders/{po_id}").get_data(as_text=True)
+    toolbar = html[html.index('class="order-toolbar"'):].split("</section>", 1)[0]
+    assert "Approve and send" in toolbar and "Reject" in toolbar
+    assert '<dl class="order-facts">' in html
+    assert 'class="chip chip-draft"' in html

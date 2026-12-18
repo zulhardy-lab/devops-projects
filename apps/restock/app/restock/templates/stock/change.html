@@ -2,8 +2,8 @@
 {% from "_macros.html" import field %}
 {% block title %}Record stock change - RestockR{% endblock %}
 {% block content %}
-<div class="form-narrow">
-  <h1 class="h3 mb-3">Record stock change</h1>
+<div class="page-head"><div><h1>Record stock change</h1></div></div>
+<div class="card-panel form-narrow">
   <form method="post" novalidate>
     {{ form.hidden_tag() }}
     {{ field(form.product_id) }}

@@ -1,24 +1,34 @@
 {% extends "base.html" %}
-{% block title %}Demo - RestockR{% endblock %}
+{% block title %}Demo tools - RestockR{% endblock %}
 {% block content %}
-<h1 class="h3 mb-3">Demo</h1>
-<p>Everything in this app is a demo: the shop is a small caf&eacute; and the supplier emails use the reserved <code>.example</code> domain.</p>
-<h2 class="h5">Supplier emails</h2>
-<p>Orders are sent to a mail catcher, not to real suppliers. <a href="/mailpit">Open the mail viewer</a>.</p>
-<h2 class="h5 mt-4">Sales</h2>
-<p>Sell a day of stock at once, then run a check from the Stock page.</p>
-<form method="post" action="{{ url_for('demo.simulate') }}">
-  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-  <button class="btn btn-outline-secondary" type="submit">Simulate a day of sales</button>
-</form>
-<h2 class="h5 mt-4">Reset</h2>
-<p>Deletes all orders, stock movements, products and suppliers and restores the starting shop. The audit log is kept.</p>
-<form method="post" action="{{ url_for('demo.reset') }}">
-  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-  <div class="form-check mb-3">
-    <input class="form-check-input" type="checkbox" name="confirm" id="confirm" value="y">
-    <label class="form-check-label" for="confirm">Yes, delete the demo data and start again</label>
+<div class="page-head">
+  <div>
+    <h1>Demo tools</h1>
+    <p class="page-sub">Everything in this app is a demo: the shop is a small caf&eacute; and the supplier emails use the reserved <code>.example</code> domain.</p>
   </div>
-  <button class="btn btn-danger" type="submit">Reset demo data</button>
-</form>
+</div>
+<div class="card-panel">
+  <h2>Supplier emails</h2>
+  <p>Orders are sent to a mail catcher, not to real suppliers. <a href="/mailpit">Open the mail viewer</a>.</p>
+</div>
+<div class="card-panel">
+  <h2>Sales</h2>
+  <p>Sell a day of stock at once, then run a check from the Stock page.</p>
+  <form method="post" action="{{ url_for('demo.simulate') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button class="btn btn-outline-secondary" type="submit">Simulate a day of sales</button>
+  </form>
+</div>
+<div class="card-panel">
+  <h2>Reset</h2>
+  <p>Deletes all orders, stock movements, products and suppliers and restores the starting shop. The audit log is kept.</p>
+  <form method="post" action="{{ url_for('demo.reset') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="form-check mb-3">
+      <input class="form-check-input" type="checkbox" name="confirm" id="confirm" value="y">
+      <label class="form-check-label" for="confirm">Yes, delete the demo data and start again</label>
+    </div>
+    <button class="btn btn-danger" type="submit">Reset demo data</button>
+  </form>
+</div>
 {% endblock %}

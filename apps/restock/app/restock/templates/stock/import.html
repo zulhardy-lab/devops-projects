@@ -2,9 +2,9 @@
 {% from "_macros.html" import field %}
 {% block title %}Import stock count - RestockR{% endblock %}
 {% block content %}
-<div class="form-narrow">
-  <h1 class="h3 mb-3">Import stock count</h1>
-  <p>Upload a CSV with the header <code>sku,stock</code> and one row per product (up to 1 MB and 1000 rows).
+<div class="page-head"><div><h1>Import stock count</h1></div></div>
+<div class="card-panel form-narrow">
+  <p class="muted">Upload a CSV with the header <code>sku,stock</code> and one row per product (up to 1 MB and 1000 rows).
      If any row is wrong, nothing is imported.</p>
   {% if problems %}
   <div class="alert alert-danger" role="alert">
