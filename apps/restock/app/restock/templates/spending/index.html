@@ -1,0 +1,130 @@
+{% extends "base.html" %}
+{% block title %}Spending - RestockR{% endblock %}
+{% macro tile(key, label, amount, note) %}
+  <div class="tile"><div class="tile-label">{{ label }}</div><div class="tile-value" data-tile="{{ key }}">{{ amount | money }}</div>
+    <div class="tile-note">{{ note }}</div></div>
+{% endmacro %}
+{% macro count(number, what) %}{{ number }} order{{ "" if number == 1 else "s" }} {{ what }}{% endmacro %}
+{% macro share_bar(percent, kind) %}<svg class="share-bar {{ kind }}" width="100%" height="6" aria-hidden="true"><rect class="share-track" width="100%" height="6" rx="3"/><rect class="share-fill" width="{{ percent }}%" height="6" rx="3"/></svg>{% endmacro %}
+{% macro product_table(rows, name, value) %}
+  <div class="table-scroll">
+  <table class="table table-compact">
+    <thead><tr><th scope="col">{{ name }}</th><th scope="col" class="num">Quantity</th><th scope="col" class="num">{{ value }}</th></tr></thead>
+    <tbody>
+    {% for row in rows %}
+      <tr><th scope="row" class="cell-name">{{ row.name }}<span class="sub">{{ row.unit }}</span></th>
+        <td class="num">{{ "{:,}".format(row.quantity) }}</td><td class="num">{{ row.amount | money }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+{% endmacro %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Spending</h1>
+    <p class="page-sub">What restocking costs, counted on the day an order is marked received.</p>
+  </div>
+</div>
+
+<div class="tiles tiles-3">
+{{ tile("today", "Today", figures.today, count(figures.today_orders, "received")) }}
+{{ tile("week", "This week", figures.week, week_text) }}
+{{ tile("month", "This month", figures.month, month_text) }}
+{{ tile("arriving", "Still to arrive", figures.arriving, count(figures.arriving_orders, "sent")) }}
+{{ tile("wasted", "Wasted this month", figures.wasted, "\u2014" if figures.waste_share is none else "%s%% of spend" % figures.waste_share) }}
+{{ tile("stock-value", "Stock value", figures.stock_value, "at today's unit cost") }}
+</div>
+
+<div class="section-head">
+  <div>
+    <h2>Where the money went</h2>
+    <p class="page-sub">{{ period_text }}</p>
+  </div>
+  <nav class="filters" aria-label="Period">
+    {% for key, label in periods %}
+    <a class="filter" href="{{ url_for('spending.index', period=key) }}"{% if key == period %} aria-current="true"{% endif %}>{{ label }}</a>
+    {% endfor %}
+  </nav>
+</div>
+
+{% set bar_unit = "week" if period == "quarter" else "day" %}
+<section class="card-panel" aria-labelledby="spend-chart-title">
+  <div class="card-title"><h3 id="spend-chart-title">Spend over time</h3><span class="muted">S$ per {{ bar_unit }}, {{ detail.total | money }} in total</span></div>
+  <div class="spend-chart" aria-hidden="true">
+    <div class="spend-axis">
+      {% for tick in detail.ticks %}<span class="spend-tick-{{ loop.index0 }}">{{ "{:,}".format(tick) }}</span>{% endfor %}
+    </div>
+    <div class="spend-area">
+      {% for tick in detail.ticks %}<span class="spend-line spend-tick-{{ loop.index0 }}"></span>{% endfor %}
+      <div class="spend-cols">
+        {% for bar in detail.bars %}
+        <div class="spend-col" title="{{ bar.name }}: {{ bar.amount | money }}">
+          <div class="spend-plot">
+            {% if bar.peak %}<span class="spend-cap">{{ bar.amount | money }}</span>{% endif %}
+            {% if bar.height %}<svg class="spend-bar" width="100%" height="{{ bar.height }}"><rect width="100%" height="{{ bar.height + 4 }}" rx="4"/></svg>{% endif %}
+          </div>
+          <span class="spend-label">{{ bar.label }}</span>
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+  <div class="hidden-table">
+    <table class="visually-hidden">
+      <caption>Spend per {{ bar_unit }}</caption>
+      <thead><tr><th scope="col">{{ bar_unit | capitalize }}</th><th scope="col">Spend</th></tr></thead>
+      <tbody>
+      {% for bar in detail.bars %}
+        <tr data-bar><th scope="row">{{ bar.name }}</th><td>{{ bar.amount | money }}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="table-card">
+  <div class="card-title"><h3>By supplier</h3></div>
+  {% if detail.suppliers %}
+  <div class="table-scroll">
+  <table class="table table-medium">
+    <thead>
+      <tr><th scope="col">Supplier</th><th scope="col" class="num">Spend</th><th scope="col">Share</th><th scope="col" class="num">Orders</th><th scope="col" class="num">On time</th></tr>
+    </thead>
+    <tbody>
+    {% for row in detail.suppliers %}
+      <tr>
+        <th scope="row" class="cell-name">{{ row.name }}</th>
+        <td class="num">{{ row.spend | money }}</td>
+        <td><span class="share">{{ share_bar(row.share, "share-spend") }}<span>{{ row.share }}%</span></span></td>
+        <td class="num">{{ row.orders }}</td>
+        <td class="num">{{ row.on_time }} of {{ row.orders }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% else %}
+  <p class="card-empty">Nothing was received in this period.</p>
+  {% endif %}
+</section>
+
+<div class="spend-pair">
+  <section class="table-card">
+    <div class="card-title"><h3>Top products</h3></div>
+    {% if detail.products %}{{ product_table(detail.products, "Product", "Spend") }}
+    {% else %}<p class="card-empty">Nothing was received in this period.</p>{% endif %}
+  </section>
+  <section class="table-card">
+    <div class="card-title"><h3>Waste</h3>{% if detail.reasons %}<span class="muted">{{ detail.wasted | money }}{% if detail.waste_share is not none %}, {{ detail.waste_share }}% of spend{% endif %}</span>{% endif %}</div>
+    {% if detail.reasons %}
+    <ul class="reasons">
+      {% for reason in detail.reasons %}
+      <li><span class="reason-line"><span>{{ reason.label }}</span><span class="num">{{ reason.amount | money }}</span></span>{{ share_bar(reason.width, "share-waste") }}</li>
+      {% endfor %}
+    </ul>
+    {{ product_table(detail.wasted_products, "Most wasted", "Value") }}
+    {% else %}<p class="card-empty">No waste recorded in this period.</p>{% endif %}
+  </section>
+</div>
+{% endblock %}

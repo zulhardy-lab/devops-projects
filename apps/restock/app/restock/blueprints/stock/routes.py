@@ -12,6 +12,8 @@ from restock.models import Product, PurchaseOrder, Supplier
 from restock.services import audit
 from restock.services.app_settings import get_setting
 from restock.services.checker import LAST_CHECK_AT, LAST_CHECK_SUMMARY
+from restock.services.periods import local_today
+from restock.services.spending import month_spend
 from restock.services.stock import (
     MAX_CSV_BYTES,
     STOCK_FILTERS,
@@ -56,6 +58,7 @@ def index():
         "waiting": len(drafts),
         "waiting_total": sum((po.total for po in drafts), Decimal("0")),
         "on_the_way": sum(1 for po in open_orders if po.status == "sent"),
+        "spent_month": month_spend(local_today()),
     }
     return render_template(
         "stock/index.html",

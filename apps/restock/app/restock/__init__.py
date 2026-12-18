@@ -17,6 +17,7 @@ MIGRATIONS_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__
 NAV = [
     ("Stock", "stock.index", "stock"),
     ("Orders", "orders.index", "orders"),
+    ("Spending", "spending.index", "spending"),
     ("Suppliers", "suppliers.index", "suppliers"),
     ("Audit log", "audit.index", "audit"),
     ("Demo tools", "demo.index", "demo"),
@@ -49,6 +50,7 @@ def create_app(config_name: str | None = None) -> Flask:
     from restock.blueprints.audit import bp as audit_bp
     from restock.blueprints.demo import bp as demo_bp
     from restock.blueprints.orders import bp as orders_bp
+    from restock.blueprints.spending import bp as spending_bp
     from restock.blueprints.stock import bp as stock_bp
     from restock.blueprints.suppliers import bp as suppliers_bp
 
@@ -58,6 +60,7 @@ def create_app(config_name: str | None = None) -> Flask:
     app.register_blueprint(stock_bp)
     app.register_blueprint(suppliers_bp)
     app.register_blueprint(orders_bp)
+    app.register_blueprint(spending_bp)
     app.register_blueprint(audit_bp)
     app.register_blueprint(demo_bp)
     app.register_blueprint(help_bp)
