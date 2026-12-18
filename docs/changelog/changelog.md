@@ -13,6 +13,16 @@
   **Constraints:** about 544Mi requested, 1.6 Gi limits; mail never leaves Mailpit; no backups; the PostgreSQL-only tests do not
   run in CI.
 
+- `restock` **Spending** page and waste. **Why:** the app said what to order but not what it costs, and stock thrown away
+  could only be recorded as a correction. **Behavior:** `/spending` shows spend today, this week and this month (against the
+  same days of the last week and month), orders still to arrive, waste and stock value, then a chart, suppliers with
+  deliveries on time, top products and waste for a week, a month or 3 months; Stock has a fifth tile, "Spent this month".
+  **Record stock change** takes waste with a reason, at the unit cost of that day. The demo shop comes with 13 weeks of
+  sample orders and waste. **Constraints:** migration `0002_waste` (two nullable columns on `stock_movements`, so old pods
+  keep working during the rollout); going back to an older image needs `flask --app wsgi db downgrade 0001_initial`
+  first; a shop that already has products gets the sample history only after **Reset demo data**; no revenue or profit, and
+  a waste entry cannot be removed.
+
 - `linux-quiz` feedback on a question. **Why:** learners had no way to report a problem or suggest an improvement.
   **Behavior:** each question page has a "Submit here" form with a simple sum; feedback is saved in the new table
   `suggestions` (migration `0002_suggestions`) and read with SQL (see the app's README). **Constraints:** a host without an init

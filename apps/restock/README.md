@@ -11,6 +11,7 @@ Built with Flask, PostgreSQL (CloudNativePG), Mailpit and Bootstrap 5.
 
 Design: [docs/superpowers/specs/2026-12-12-restock-design.md](../../docs/superpowers/specs/2026-12-12-restock-design.md).
 Look and in-app guide: [docs/superpowers/specs/2026-12-18-restock-redesign-design.md](../../docs/superpowers/specs/2026-12-18-restock-redesign-design.md).
+Spending and waste: [docs/superpowers/specs/2026-12-19-restock-spending-waste-design.md](../../docs/superpowers/specs/2026-12-19-restock-spending-waste-design.md).
 
 **Status:** deploys are switched on (see [Turning it on](#turning-it-on)): merging to `main` deploys UAT, then PRD
 after approval. The [UAT acceptance steps](#uat-acceptance-steps) have not been run yet.
@@ -29,6 +30,7 @@ later who ordered what.
 | Sending | Copy, paste, send | **Approve and send**: the app renders and sends the email once |
 | Receiving | Update a spreadsheet, maybe | **Mark received**: stock goes up, with a record of why |
 | Who ordered what | Nobody knows | The audit log: who, what, when |
+| What it costs | Add up invoices | **Spending**: by day, week and month, supplier and product, with what was thrown away |
 
 The sender and every supplier address use the reserved `.example` domain, and mail goes only to Mailpit (a test
 inbox), in UAT and in PRD. Real email is out of scope: the platform has no way to hand the app an outside password
@@ -69,9 +71,11 @@ Decisions worth knowing:
 
 - **Money and time:** prices are in SGD (shown as `S$1,234.50`, stored as `Numeric(10, 2)`). Times are stored in
   UTC and shown in Singapore time (`12 Dec 2026, 14:05`).
-- **Stock only changes through the ledger.** Every change (sale, adjustment, CSV import, receiving a delivery)
+- **Stock only changes through the ledger.** Every change (sale, adjustment, waste, CSV import, receiving a delivery)
   writes a stock movement with the stock after it. The product edit page shows stock read-only; a new product
   books its starting stock as an "Opening stock" adjustment.
+- **Past figures never move.** Spend uses the price on the order line, and a waste entry stores the unit cost it had
+  that day, so changing a product's price later changes only the stock value.
 - **The check is a background thread, not a CronJob.** The deployer may not create CronJobs, so each gunicorn
   worker starts a timer thread (`RUN_CHECKER=true`) and the threads share the work through the database (below).
 
@@ -85,13 +89,14 @@ like Bootstrap: see `static/vendor/SOURCES.md`.
 
 | Page | What it does |
 |---|---|
-| **Stock** (`/`) | Four tiles (active products, low stock, waiting approval with the S$ total, on the way), a banner naming each draft's supplier and total, filter buttons All / Low / Ordered / OK (`?show=low`), and every product with stock, reorder point, days left (with a bar), supplier and status. Sorted by days left, soonest first; inactive products last, greyed out with an Inactive label and an Edit link; they are never Low. Buttons: **Run check now**, **Simulate a day of sales**, **Record stock change**, **Import stock count** |
+| **Stock** (`/`) | Five tiles (active products, low stock, waiting approval with the S$ total, on the way, spent this month), a banner naming each draft's supplier and total, filter buttons All / Low / Ordered / OK (`?show=low`), and every product with stock, reorder point, days left (with a bar), supplier and status. Sorted by days left, soonest first; inactive products last, greyed out with an Inactive label and an Edit link; they are never Low. Buttons: **Run check now**, **Simulate a day of sales**, **Record stock change**, **Import stock count** |
 | **Product** (`/products/new`, `/products/<id>/edit`) | All product fields. Stock is read-only when editing |
-| **Record stock change** (`/stock/change`) | A sale (-n) or an adjustment (+/-n with a note) |
+| **Record stock change** (`/stock/change`) | A sale (-n), an adjustment (+/-n with a note) or waste (-n with a reason: expired, damaged, spilled or made wrong, other) |
 | **Import stock count** (`/stock/import`) | Upload a CSV `sku,stock` (header required, up to 1 MB and 1000 rows). Every row is checked first; one bad row or unknown SKU rejects the whole file and lists the problems. An Excel CSV (BOM, `\r\n`) works |
 | **Suppliers** (`/suppliers`) | List, add, edit: name, email, lead time |
 | **Orders** (`/orders`) | Tabs: Waiting approval, Sent (with Send failed), Received, Rejected |
 | **Order** (`/orders/<id>`) | Lines with quantity and cost. Draft: edit quantities (0 removes a line), **Approve and send**, **Reject** with a reason. Sent: the email as sent, **Mark received**. Send failed: the error and **Retry** |
+| **Spending** (`/spending`) | Six tiles (today, this week, this month, still to arrive, wasted this month, stock value), then a chart, suppliers (with deliveries on time), top products and waste for **This week**, **This month** or **3 months** (`?period=week`). Spend is what received orders cost, on the Singapore day they arrived. "vs last week" and "vs last month" compare the same number of days. Waste is never taken off the spend |
 | **Audit log** (`/audit`) | The latest 200 entries, newest first |
 | **Demo tools** (`/demo`) | **Reset demo data** (needs a confirm box). It keeps the audit log and adds a `demo.reset` entry |
 | **How to use RestockR** (`/help`) | The guide: the ordering cycle, a two-minute walkthrough, the words, the order statuses, everyday tasks, common questions |
@@ -100,6 +105,11 @@ like Bootstrap: see `static/vendor/SOURCES.md`.
 The demo shop is a café with 30 products (coffee beans, tea, milk, syrups, bread, pastries, cups, lids, packaging) and
 4 suppliers. A few products start near their reorder point. **Simulate a day of sales** sells each active product
 about its typical daily amount (randomly 0.5 to 1.5 times), never below zero, and pushes a few more to Low.
+
+**Sample history.** The demo shop comes with 13 weeks of received orders and waste, ending the day before it was
+loaded, so Today starts at S$0.00. It is loaded only into an empty shop or by **Reset demo data**: a shop that was
+running before this feature keeps its data and shows an almost empty Spending page until you press
+**Reset demo data** once. Press it before a demo too, when the last reset was days ago.
 
 Order status: `draft` -> (approve) -> `sent` or `send_failed` -> (retry) -> `sent` -> (mark received) ->
 `received`. A draft can also be `rejected`. An order is **open** while it is `draft`, `sent` or `send_failed`.
@@ -150,6 +160,11 @@ Same pipeline as `linux-quiz`; this repository has no Ansible and never touches 
 Onboarding (namespaces `restock-uat` and `restock-prd`, the deploy accounts) is done by the same workflow. Adding
 the app needed no change in `private-homelab`.
 
+**Going back to an older version.** The migration `0002_waste` adds waste to the stock ledger, and an image from
+before it does not start on the new database. Undo the migration first, with the newer image still running:
+`flask --app wsgi db downgrade 0001_initial` in an app pod. Waste entries become adjustments with the reason in the
+note; what they cost is lost.
+
 ## What happens when a worker dies
 
 - **A worker without the database primary:** the app pods on it are rescheduled or the other pod keeps serving.
@@ -189,9 +204,11 @@ Open the app and log in as `manager`. The same walkthrough is in the app: **How 
    page shows the email as it was sent.
 5. Open `/mailpit/` on the same host. The email is in the inbox, addressed to a `.example` supplier.
 6. Back on the order, press **Mark received**. Go to **Stock**: the stock is up and the products are OK again.
-7. Open **Audit log**: every step above, with who and when. Everything you pressed, including the draft from
+7. Open **Spending**: Today shows what that delivery cost. Below it, three months of sample spend by supplier and
+   product, and what was thrown away.
+8. Open **Audit log**: every step above, with who and when. Everything you pressed, including the draft from
    **Run check now**, is recorded as `manager`; a check run by the background timer is recorded as `system`.
-8. Optional, for the DevOps story: switch off the worker that holds the database primary (see the next section),
+9. Optional, for the DevOps story: switch off the worker that holds the database primary (see the next section),
    then approve another order within a minute. It still works.
 
 If you stop before the end, or change a lot, **Demo -> Reset demo data** puts the shop back.
@@ -203,7 +220,7 @@ of `docs/agent-rules/apps-with-db-ha-rules.md` (section 6), plus the app flow.
 
 1. `kubectl -n restock-uat get cluster,pods -o wide`: the Cluster is healthy with 2 instances on different workers,
    and the 2 app pods are spread across the workers.
-2. Run the 2-minute demo above, up to step 7.
+2. Press **Reset demo data** once, then run the 2-minute demo above, up to step 8.
 3. Shut down the worker that holds the database **primary**. Within about a minute
    `http://restock.192.168.0.120.nip.io/` answers again and the Cluster shows the other instance as primary. Log in
    and approve an order: it works, and the email reaches Mailpit (if the worker you shut down was running Mailpit,

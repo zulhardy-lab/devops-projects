@@ -32,6 +32,7 @@
       <li>Open <b>Orders</b>, open a draft, change a quantity and press <b>Approve and send</b>.</li>
       <li>Open the test inbox at <a href="/mailpit">/mailpit</a> to see the email the supplier received.</li>
       <li>Back on the order, press <b>Mark received</b>. On <b>Stock</b> the products are {{ status_badge("ok") }} again.</li>
+      <li>Open <b>Spending</b>. Today now shows what that delivery cost, and the charts show the three months before it.</li>
       <li>Open <b>Audit log</b> to see every step, with who did it and when.</li>
     </ol>
     <p class="muted">Changed too much? <b>Demo tools</b> → <b>Reset demo data</b> puts the shop back. The audit log is kept.</p>
@@ -45,6 +46,9 @@
         <dt>Reorder quantity</dt><dd>How many RestockR puts on the draft. You can change it before you approve.</dd>
         <dt>Days left</dt><dd>Stock divided by usual daily sales.</dd>
         <dt>Lead time</dt><dd>Days a supplier usually takes to deliver.</dd>
+        <dt>Spend</dt><dd>What received orders cost, at the prices on the order, on the day they arrived.</dd>
+        <dt>Waste</dt><dd>Stock thrown away, at what it had cost. It is shown next to spend, never taken off it.</dd>
+        <dt>Stock value</dt><dd>Everything on the shelf, at today's unit cost.</dd>
       </dl>
       <p class="chips-line">{{ status_badge("ok") }} {{ status_badge("low") }} {{ status_badge("ordered") }} {{ status_badge("inactive") }}
         <span>Ordered means the product is on an open order. Inactive products are never ordered.</span></p>
@@ -66,6 +70,10 @@
     <div class="tasks">
       <div><strong>Record a sale or a correction</strong>
         <p>Stock → <b>Record stock change</b>. A sale takes stock off; an adjustment adds or removes it, with a note.</p></div>
+      <div><strong>Record waste</strong>
+        <p>Stock → <b>Record stock change</b>, kind <b>Waste (thrown away)</b>, and pick a reason. It takes the stock off and counts what it cost.</p></div>
+      <div><strong>See what restocking costs</strong>
+        <p><b>Spending</b>: today, this week and this month, then where it went by supplier and product, and what was wasted. Pick a week, a month or 3 months.</p></div>
       <div><strong>Load a stock count</strong>
         <p>Stock → <b>Import stock count</b>. A CSV with the header <code>sku,stock</code>, up to 1000 rows and 1 MB. One bad row rejects the whole file and lists what to fix.</p></div>
       <div><strong>Add a product or supplier</strong>
@@ -80,6 +88,8 @@
     <div class="faq">
       <div><strong>An order appeared that I didn't create.</strong>
         <p>The automatic check drafted it. It won't be sent until you approve it.</p></div>
+      <div><strong>I recorded waste by mistake.</strong>
+        <p>Put the stock back with an adjustment. The entry itself stays in the waste figures; it can't be removed.</p></div>
       <div><strong>Where do the emails go?</strong>
         <p>In this demo, only to the test inbox at <a href="/mailpit">/mailpit</a>. Nothing reaches a real supplier.</p></div>
       <div><strong>I was sent back to the sign-in page.</strong>
