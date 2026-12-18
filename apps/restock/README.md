@@ -10,8 +10,8 @@ Built with Flask, PostgreSQL (CloudNativePG), Mailpit and Bootstrap 5.
 
 Design: [docs/superpowers/specs/2026-12-12-restock-design.md](../../docs/superpowers/specs/2026-12-12-restock-design.md).
 
-**Status:** the code, tests and Kubernetes files are written. It has **not been deployed** yet:
-`deploy.disabled` is still in this folder (see [Turning it on](#turning-it-on)).
+**Status:** deploys are switched on (see [Turning it on](#turning-it-on)): merging to `main` deploys UAT, then PRD
+after approval. The [UAT acceptance steps](#uat-acceptance-steps) have not been run yet.
 
 ## The problem
 
@@ -254,10 +254,11 @@ PostgreSQL and CI does not set it, so none of this has **been run on PostgreSQL 
 TEST_DATABASE_URL=postgresql+psycopg://user:password@localhost:5432/restock_test bash apps/restock/tests/unit.sh
 ```
 
-The tests drop and recreate every table, so use an empty throwaway database, never the app's. Do this before
-removing `deploy.disabled`, for example against the compose `db` service: publish its port for the run (add
+The tests drop and recreate every table, so use an empty throwaway database, never the app's. For example, against
+the compose `db` service: publish its port for the run (add
 `ports: ["127.0.0.1:55432:5432"]` under `db`) and create a separate database with
-`docker compose exec db createdb -U restock restock_test`. Also not verified: anything on the cluster. Nothing has been deployed.
+`docker compose exec db createdb -U restock restock_test`. These tests do not cover the cluster: see the
+[UAT acceptance steps](#uat-acceptance-steps).
 
 ## Configuration
 
@@ -281,8 +282,9 @@ request gets a 413 page). With a database the app starts 2 gunicorn workers; wit
 
 ## Turning it on
 
-`apps/restock/deploy.disabled` keeps the app out of the pipeline: it is built and tested but not deployed. The
-workers have 2 GB each, so before enabling it the owner checks how much memory is already reserved:
+Deploys were switched on by deleting `apps/restock/deploy.disabled`, after the memory check below. To stop them
+again, see [docs/STOP-AN-APP.md](../../docs/STOP-AN-APP.md). The workers have 2 GB each, so before enabling it the
+owner checks how much memory is already reserved:
 
 ```bash
 kubectl top nodes
@@ -293,3 +295,6 @@ What Restock asks for (from `k8s/`): the database 2 x 128Mi, the app 2 x 128Mi, 
 requested** in total. The limits add up to about 1.6 Gi (database 2 x 512Mi, app 2 x 256Mi, Mailpit 128Mi), which is
 what it can use at most. If requests on a worker would pass about 75% of its memory after losing one worker, do not
 enable it. To enable it, delete `apps/restock/deploy.disabled` in a pull request.
+
+Checked on 2026-12-18: each worker has about 1.9 GiB allocatable, with 548, 384 and 176 Mi already requested on
+k8s01, k8s02 and k8s03. With Restock's 544Mi added and any one worker down, the other two stay well under 75%.
