@@ -36,7 +36,7 @@
 </section>
 {% endif %}
 
-<div class="tiles">
+<div class="tiles tiles-5">
   <div class="tile"><div class="tile-label">Active products</div><div class="tile-value" data-tile="active">{{ tiles.active }}</div>
     <div class="tile-note">across <span data-tile="suppliers">{{ tiles.suppliers }}</span> supplier{{ "" if tiles.suppliers == 1 else "s" }}</div></div>
   <div class="tile"><div class="tile-label">Low stock</div><div class="tile-value{% if tiles.low %} tile-warn{% endif %}" data-tile="low">{{ tiles.low }}</div>
@@ -45,6 +45,8 @@
     <div class="tile-note"><span data-tile="waiting-total">{{ tiles.waiting_total | money }}</span> in total</div></div>
   <div class="tile"><div class="tile-label">On the way</div><div class="tile-value" data-tile="on-the-way">{{ tiles.on_the_way }}</div>
     <div class="tile-note">sent, not yet received</div></div>
+  <a class="tile tile-link" href="{{ url_for('spending.index') }}"><span class="tile-label">Spent this month</span><span class="tile-value" data-tile="spent-month">{{ tiles.spent_month | money }}</span>
+    <span class="tile-note">See spending</span></a>
 </div>
 
 <div class="table-card">

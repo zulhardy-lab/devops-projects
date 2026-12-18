@@ -137,6 +137,17 @@ def test_sale_more_than_stock_is_a_form_error(logged_in, db_session):
     assert "Only 1" in response.get_data(as_text=True)
 
 
+@pytest.mark.parametrize("quantity", ["0", "-2"])
+def test_sale_below_one_is_a_form_error(logged_in, db_session, quantity):
+    product = make_product(db_session, make_supplier(db_session), stock=10)
+    db_session.commit()
+    response = logged_in.post("/stock/change", data={"product_id": product.id, "kind": "sale", "quantity": quantity})
+    assert response.status_code == 200
+    assert "A sale must be at least 1." in response.get_data(as_text=True)
+    db_session.expire_all()
+    assert db_session.get(Product, product.id).stock == 10
+
+
 def test_import_page_reports_problems(logged_in, db_session):
     supplier = make_supplier(db_session)
     for sku in ("A", "B", "C"):

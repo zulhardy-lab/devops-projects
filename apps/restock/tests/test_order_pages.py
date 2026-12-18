@@ -194,16 +194,17 @@ def test_reset_needs_confirmation(logged_in, db_session):
     seed_demo_data()
     db_session.commit()
     count = db_session.scalar(select(func.count()).select_from(Product))
+    history = db_session.scalar(select(func.count()).select_from(StockMovement))
     response = logged_in.post("/demo/reset", data={})
     assert response.status_code == 302
     assert any("confirm" in m.lower() for m in _flashes(logged_in))
     assert db_session.scalar(select(func.count()).select_from(Product)) == count
 
     logged_in.post("/demo/simulate")
-    assert db_session.scalar(select(func.count()).select_from(StockMovement)) > 0
+    assert db_session.scalar(select(func.count()).select_from(StockMovement)) > history
     logged_in.post("/demo/reset", data={"confirm": "y"})
     db_session.expire_all()
-    assert db_session.scalar(select(func.count()).select_from(StockMovement)) == 0
+    assert db_session.scalar(select(func.count()).select_from(StockMovement)) == history
     assert db_session.scalar(select(func.count()).select_from(Product)) == count
     assert db_session.scalar(select(AuditEntry).where(AuditEntry.action == "demo.reset")) is not None
 

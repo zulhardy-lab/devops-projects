@@ -1,4 +1,5 @@
 """Small builders shared by the service tests."""
+from datetime import datetime, timedelta
 from decimal import Decimal
 
 from restock.extensions import db
@@ -29,5 +30,15 @@ def make_draft(session, supplier, items) -> PurchaseOrder:
     for product, quantity in items:
         po.lines.append(PoLine(product=product, quantity=quantity, unit_cost=product.unit_cost))
     session.add(po)
+    session.flush()
+    return po
+
+
+def make_received(session, supplier, items, received_at: datetime, sent_at: datetime | None = None) -> PurchaseOrder:
+    """An order that arrived; sent in time for the supplier's lead time unless sent_at says otherwise."""
+    po = make_draft(session, supplier, items)
+    po.status = "received"
+    po.received_at = received_at
+    po.sent_at = po.created_at = sent_at or received_at - timedelta(days=supplier.lead_time_days)
     session.flush()
     return po

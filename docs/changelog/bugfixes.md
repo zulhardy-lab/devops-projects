@@ -10,6 +10,14 @@
 
 ## Fixed Issues
 
+#### RestockR answered a sale of 0 with a server error (2026-12-19)
+- **Problem:** recording a sale with a quantity of 0 or less (Stock, Record stock change) showed "Internal Server
+  Error" instead of "A sale must be at least 1.". No stock changed. Found while adding waste to the same form.
+- **Root cause:** the form's check raised `ValueError`. WTForms 3 only turns its own `ValidationError` into a message
+  on the form; any other error ends the request. No test posted such a quantity.
+- **Fix:** `blueprints/stock/forms.py` raises `ValidationError`. Test: `test_sale_below_one_is_a_form_error`.
+- **Regression risk:** low; only the kind of error changed.
+
 #### RestockR pages scrolled sideways on a phone (2026-12-18)
 - **Problem:** at 375 px wide, the Stock page was 854 px wide, so the whole page (sidebar, banner, tiles) could be
   dragged sideways, not just the product table. Found by code review of the redesign before merge, measuring the

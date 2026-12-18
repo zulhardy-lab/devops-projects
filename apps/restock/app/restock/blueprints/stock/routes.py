@@ -12,6 +12,8 @@ from restock.models import Product, PurchaseOrder, Supplier
 from restock.services import audit
 from restock.services.app_settings import get_setting
 from restock.services.checker import LAST_CHECK_AT, LAST_CHECK_SUMMARY
+from restock.services.periods import local_today
+from restock.services.spending import month_spend
 from restock.services.stock import (
     MAX_CSV_BYTES,
     STOCK_FILTERS,
@@ -27,6 +29,7 @@ from restock.services.stock import (
     open_product_ids,
     product_status,
     record_sale,
+    record_waste,
     sort_stock_rows,
 )
 
@@ -55,6 +58,7 @@ def index():
         "waiting": len(drafts),
         "waiting_total": sum((po.total for po in drafts), Decimal("0")),
         "on_the_way": sum(1 for po in open_orders if po.status == "sent"),
+        "spent_month": month_spend(local_today()),
     }
     return render_template(
         "stock/index.html",
@@ -139,10 +143,15 @@ def change():
             form.product_id.data = wanted
     if form.validate_on_submit():
         product = lock_products([form.product_id.data])[form.product_id.data]
+        details = ""
         try:
             if form.kind.data == "sale":
                 record_sale(product, form.quantity.data)
                 action, text = "stock.sale", f"Sold {form.quantity.data} of {product.sku}."
+            elif form.kind.data == "waste":
+                record_waste(product, form.quantity.data, form.waste_reason.data, form.note.data)
+                action, text = "stock.wasted", f"Recorded {form.quantity.data} of {product.sku} as waste."
+                details = f"{form.quantity.data} {form.waste_reason.data}, "
             else:
                 adjust(product, form.quantity.data, form.note.data or "")
                 action, text = "stock.adjusted", f"Adjusted {product.sku} by {form.quantity.data:+d}."
@@ -150,7 +159,7 @@ def change():
             db.session.rollback()
             (form.note if "note" in str(error) else form.quantity).errors.append(str(error))
         else:
-            audit.record("manager", action, target=product.sku, details=f"now {product.stock}")
+            audit.record("manager", action, target=product.sku, details=f"{details}now {product.stock}")
             db.session.commit()
             flash(text, "success")
             return redirect(url_for("stock.index"))

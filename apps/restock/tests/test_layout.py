@@ -8,7 +8,7 @@ from tests.helpers import make_draft, make_product, make_supplier
 
 TEMPLATES = Path(__file__).resolve().parents[1] / "app" / "restock" / "templates"
 WORDMARK = 'Restock<span class="brand-r">R</span>'
-PAGES = ["/", "/orders", "/suppliers", "/audit", "/demo", "/stock/change", "/stock/import", "/products/new"]
+PAGES = ["/", "/orders", "/spending", "/suppliers", "/audit", "/demo", "/stock/change", "/stock/import", "/products/new"]
 
 
 def test_templates_have_no_inline_style_or_script():
