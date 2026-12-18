@@ -146,6 +146,29 @@ code { color: #374151; }
 .chip-inactive, .chip-rejected { background: #ECEFF2; color: #374151; }
 .chip-failed { background: #FDE2E1; color: #9B1C1C; }
 
+/* Sign-in page: brand panel and form side by side */
+.auth-main { min-height: 100vh; display: flex; flex-direction: column; }
+.auth-main > .alert { margin: 16px; }
+.login-split { flex: 1; display: flex; flex-wrap: wrap; min-height: 100vh; }
+.login-brand {
+  flex: 1 1 480px; background: var(--rr-sidebar); color: #fff; padding: 56px 64px;
+  display: flex; flex-direction: column; gap: 40px;
+}
+.login-logo { display: flex; align-items: center; gap: 14px; }
+.login-wordmark { font-size: 30px; font-weight: 700; letter-spacing: -0.01em; }
+.login-pitch { margin-top: auto; max-width: 520px; }
+.login-pitch h1 { margin: 0; font-size: 46px; line-height: 1.08; letter-spacing: -0.02em; }
+.login-pitch p { margin: 18px 0 0; font-size: 18px; line-height: 1.55; color: var(--rr-sidebar-text); }
+.login-facts { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 14px; font-size: 15px; color: #E2ECED; }
+.login-facts li { display: flex; align-items: center; gap: 12px; }
+.login-facts .icon { color: var(--rr-tile); flex: none; }
+.login-panel { flex: 1 1 480px; display: flex; align-items: center; justify-content: center; padding: 56px 32px; background: #F7F9FA; }
+.login-form { width: 100%; max-width: 400px; }
+.login-form h2 { margin: 0; font-size: 30px; }
+.login-form > .muted { margin: 8px 0 24px; font-size: 15px; }
+.login-form label { display: block; font-weight: 600; font-size: 14px; margin-bottom: 8px; color: #1F2937; }
+.login-note { margin: 20px 0 0; font-size: 13px; line-height: 1.5; color: var(--rr-muted); }
+
 /* Phone and small tablet: the sidebar becomes a top bar */
 @media (max-width: 767.98px) {
   .app-shell { flex-direction: column; }
@@ -156,4 +179,7 @@ code { color: #374151; }
   .app-topbar { padding: 12px 16px; }
   .app-content { padding: 20px 16px 40px; }
   .page-actions { margin-left: 0; }
+  .login-brand { padding: 32px 24px; gap: 24px; }
+  .login-pitch h1 { font-size: 34px; }
+  .login-panel { padding: 32px 16px; }
 }
