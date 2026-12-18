@@ -64,3 +64,14 @@ def test_signed_out_pages_have_no_sidebar(client):
     html = client.get("/login").get_data(as_text=True)
     assert "app-sidebar" not in html
     assert re.search(r"<title>[^<]+ - RestockR</title>", html)
+
+
+def test_table_scroll_contains_hidden_labels():
+    """Bootstrap's visually-hidden text is position:absolute. Inside a table that scrolls sideways it must be
+    held by the scroll box, or on a phone it stretches the whole page past the screen edge."""
+    import re
+    from pathlib import Path
+
+    css = (Path(__file__).resolve().parents[1] / "app/restock/static/css/app.css").read_text(encoding="utf-8")
+    rule = re.search(r"\.table-scroll\s*\{([^}]*)\}", css)
+    assert rule and re.search(r"position:\s*relative", rule.group(1)), ".table-scroll needs position: relative"

@@ -122,7 +122,7 @@ code { color: #374151; }
 .card-panel > :last-child { margin-bottom: 0; }
 .card-panel h2 { font-size: 20px; margin-bottom: 14px; }
 .table-card { background: #fff; border: 1px solid var(--rr-line); border-radius: 12px; overflow: hidden; margin-bottom: 24px; }
-.table-scroll { overflow-x: auto; }
+.table-scroll { position: relative; overflow-x: auto; } /* relative: holds visually-hidden labels inside the scroll box */
 .table-card .table { margin: 0; }
 .table-scroll > .table { min-width: 880px; }
 .table code, .table .num, .table .chip { white-space: nowrap; }
