@@ -8,9 +8,10 @@ LABELS = {"week": "This week", "month": "This month", "quarter": "3 months"}
 
 
 def _change_text(change: int | None, period: str) -> str:
-    """How a tile compares with the same days of the last period ("week" or "month")."""
+    """How a tile compares with the same days of the last period ("week" or "month"). Without spend by then it
+    says so: later days of that period, not compared yet, may well have some."""
     if change is None:
-        return f"no spend last {period}"
+        return f"no spend by this day last {period}"
     if change == 0:
         return f"about the same as last {period}"
     return f"{'+' if change > 0 else '\u2212'}{abs(change):,}% vs last {period}"

@@ -133,7 +133,7 @@ Waste              by reason: value | most wasted: product | quantity | value
 - **Weeks** start on Monday.
 - **Comparisons** cover the same number of days: Monday to today against Monday to the same weekday last week; the 1st
   to today against the 1st to the same date last month, or that month's last day if it is shorter. If the earlier
-  period had no spend, the tile says "no spend last week" (or month) and shows no percentage. A change that rounds to
+  period had no spend, the tile says "no spend by this day last week" (or month) and shows no percentage. A change that rounds to
   0% reads "about the same".
 - **Waste** is the sum of quantity x the stored unit cost of `waste` movements. The percentage divides it by the spend
   of the same period, and shows a dash when there was none. Waste is shown next to spend and never subtracted from

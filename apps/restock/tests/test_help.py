@@ -49,7 +49,7 @@ def test_help_names_real_buttons(logged_in, db_session):
         f"/orders/{sent.id}": ["Mark received"],
         "/demo": ["Reset demo data"],
         "/stock/change": ["Waste (thrown away)"],
-        "/spending": ["Spending"],
+        "/spending": ["Spending", "3 months"],
     }
     for path, buttons in pages.items():
         page = logged_in.get(path).get_data(as_text=True)

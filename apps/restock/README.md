@@ -163,7 +163,9 @@ the app needed no change in `private-homelab`.
 **Going back to an older version.** The migration `0002_waste` adds waste to the stock ledger, and an image from
 before it does not start on the new database. Undo the migration first, with the newer image still running:
 `flask --app wsgi db downgrade 0001_initial` in an app pod. Waste entries become adjustments with the reason in the
-note; what they cost is lost.
+note; what they cost is lost. Then deploy the older image straight away: until it runs, recording a stock change,
+receiving an order and the Spending page all fail, and a pod of the newer image that restarts migrates the database
+again (then repeat the downgrade).
 
 ## What happens when a worker dies
 
@@ -204,7 +206,7 @@ Open the app and log in as `manager`. The same walkthrough is in the app: **How 
    page shows the email as it was sent.
 5. Open `/mailpit/` on the same host. The email is in the inbox, addressed to a `.example` supplier.
 6. Back on the order, press **Mark received**. Go to **Stock**: the stock is up and the products are OK again.
-7. Open **Spending**: Today shows what that delivery cost. Below it, three months of sample spend by supplier and
+7. Open **Spending**: Today shows what that delivery cost. Press **3 months** for the sample spend by supplier and
    product, and what was thrown away.
 8. Open **Audit log**: every step above, with who and when. Everything you pressed, including the draft from
    **Run check now**, is recorded as `manager`; a check run by the background timer is recorded as `system`.

@@ -48,7 +48,8 @@ def test_tiles_and_sections(logged_in, db_session):
     for tile in ('"today">S$125.00<', '"week">S$125.00<', '"month">S$125.00<', '"arriving">S$50.00<',
                  '"wasted">S$25.00<', '"stock-value">S$100.00<'):
         assert f"data-tile={tile}" in html
-    for text in ("1 order received", "1 order sent", "20.0% of spend", "no spend last week", "no spend last month",
+    for text in ("1 order received", "1 order sent", "20.0% of spend", "no spend by this day last week",
+                 "no spend by this day last month",
                  "at today&#39;s unit cost", "This month, 1 Dec to 19 Dec", "1 of 1", "Expired", "Most wasted"):
         assert text in html, text
     for heading in ("Where the money went", "Spend over time", "By supplier", "Top products", "Waste"):
@@ -56,12 +57,22 @@ def test_tiles_and_sections(logged_in, db_session):
 
 
 @pytest.mark.parametrize("change, text", [
-    (8, "+8% vs last week"), (-3, "\u22123% vs last week"), (0, "about the same as last week"), (None, "no spend last week"),
+    (8, "+8% vs last week"), (-3, "\u22123% vs last week"), (0, "about the same as last week"), (None, "no spend by this day last week"),
 ])
 def test_change_wording(logged_in, db_session, monkeypatch, change, text):
     real = routes.summary
     monkeypatch.setattr(routes, "summary", lambda today: replace(real(today), week_change=change))
     assert text in _page(logged_in)
+
+
+def test_monday_does_not_deny_last_weeks_spend(logged_in, db_session, monkeypatch):
+    """On a Monday only last Monday is compared; the rest of last week was spent all the same."""
+    monkeypatch.setattr(routes, "local_today", lambda: date(2026, 12, 21))
+    _shop(db_session)  # received on Saturday 19 December
+    html = _page(logged_in, "/spending?period=quarter")
+    assert "Week of 14 Dec: S$125.00" in html
+    assert "no spend by this day last week" in html
+    assert "no spend last week" not in html
 
 
 @pytest.mark.parametrize("key, label, bars", [("week", "This week", 7), ("month", "This month", 31), ("quarter", "3 months", 13)])
