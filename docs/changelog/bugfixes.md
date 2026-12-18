@@ -24,6 +24,12 @@
 
 Found by code review and fixed before the first release.
 
+#### A restock test hung forever on PostgreSQL (2026-12-18)
+- **Problem:** the first full run of the restock unit tests on PostgreSQL stopped at `test_app_uses_stored_key_without_env` and never finished. The two PostgreSQL-only tests had never run before this.
+- **Root cause:** the test read `app_settings` through `db.session`, then called `db.drop_all()` in the same app context. The session's open transaction held a lock that the `DROP TABLE` (on another connection) waited for. SQLite takes no such lock, so the test passed there. Test-only; the app code was not affected.
+- **Fix:** `tests/test_secret_key.py` calls `db.session.remove()` before `db.drop_all()`. The full suite then passed on PostgreSQL 17.6: 195 passed, 0 skipped, including the two PostgreSQL-only tests.
+- **Regression risk:** none; test only.
+
 #### PR lint failed on the smoke test script (2026-12-14)
 - **Problem:** the PR's `lint` check (and so `quality`) failed: shellcheck SC2015 on `tests/integration.sh` line 41.
 - **Root cause:** the CSRF check used `A && B || fail`, which shellcheck flags because `fail` could also run after `B`. shellcheck is not installed locally, so it first ran in CI.

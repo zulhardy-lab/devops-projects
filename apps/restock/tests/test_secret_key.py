@@ -30,6 +30,7 @@ def test_app_uses_stored_key_without_env(monkeypatch, database_url):
         application.session_interface.open_session(application, request)
     with application.app_context():
         assert application.config["SECRET_KEY"] == get_or_create_secret_key()
+        db.session.remove()  # PostgreSQL: an open read blocks the DROP TABLE below
         db.drop_all()
 
 
