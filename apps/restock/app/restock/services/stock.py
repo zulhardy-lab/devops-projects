@@ -1,4 +1,4 @@
-"""Stock changes: sales, adjustments, simulated sales and CSV import.
+"""Stock changes: sales, adjustments, waste, simulated sales and CSV import.
 
 Nothing here commits; the caller commits so a change and its audit entry land together."""
 import csv
@@ -10,7 +10,7 @@ from sqlalchemy import select
 
 from restock.extensions import db
 from restock.models import PoLine, Product, PurchaseOrder, StockMovement
-from restock.models._types import OPEN_STATUSES
+from restock.models._types import OPEN_STATUSES, WASTE_REASONS
 from restock.services.audit import record
 
 MAX_CSV_BYTES = 1_000_000
@@ -73,6 +73,18 @@ def adjust(product: Product, change: int, note: str, actor: str = "manager") -> 
     if not note:
         raise StockError("A note is required for an adjustment.")
     return apply_change(product, change, "adjustment", actor, note)
+
+
+def record_waste(product: Product, quantity: int, waste_reason: str, note: str | None = None,
+                 actor: str = "manager") -> StockMovement:
+    if quantity < 1:
+        raise StockError("Quantity must be at least 1.")
+    if waste_reason not in WASTE_REASONS:
+        raise StockError("Choose a waste reason.")
+    movement = apply_change(product, -quantity, "waste", actor, (note or "").strip() or None)
+    movement.waste_reason = waste_reason
+    movement.unit_cost = product.unit_cost
+    return movement
 
 
 def simulate_day(rng: random.Random, actor: str = "manager") -> list[StockMovement]:
