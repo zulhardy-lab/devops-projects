@@ -10,9 +10,8 @@
   approves, the app emails the supplier (to Mailpit, a test inbox at `/mailpit/`), and marking it received adds the stock back; every
   step is in an audit log. Flask, a two-instance CloudNativePG database, 2 app pods, 1 Mailpit pod; the check runs on a thread in each
   gunicorn worker and runs once across pods through a Postgres advisory lock. Prices in SGD, times in Singapore time.
-  **Constraints:** `apps/restock/deploy.disabled` stays until the owner has checked reserved memory on the workers (about 544Mi
-  requested, 1.6 Gi limits); mail never leaves Mailpit; no backups; the PostgreSQL-only tests have not been run anywhere yet and
-  nothing has been deployed to the cluster.
+  **Constraints:** about 544Mi requested, 1.6 Gi limits; mail never leaves Mailpit; no backups; the PostgreSQL-only tests do not
+  run in CI.
 
 - `linux-quiz` feedback on a question. **Why:** learners had no way to report a problem or suggest an improvement.
   **Behavior:** each question page has a "Submit here" form with a simple sum; feedback is saved in the new table
@@ -35,6 +34,12 @@
   **Behavior:** never-attempted questions come first (weakest category with one, easiest first); when all are tried, the one tried longest ago. **Constraints:** none.
 
 ### Changed
+
+- `restock` deploys are switched on (`apps/restock/deploy.disabled` removed). **Why:** the reserved-memory check passed: each
+  worker has about 1.9 GiB, with 548, 384 and 176 Mi requested on k8s01, k8s02 and k8s03, so Restock's 544Mi still fits with
+  one worker down. **Behavior:** merging to `main` now onboards it, deploys UAT, then waits for PRD approval. **Constraints:** the
+  UAT acceptance steps in `apps/restock/README.md` (including shutting down the worker with the database primary) are run by
+  the owner after the UAT deploy.
 
 - `linux-quiz` `entrypoint.sh`: new optional `RUN_PREPARE=1`. **Why:** a host with no init step (a free Render web service with a
   Neon database) started gunicorn on an empty database and every page returned 500 (`relation "categories" does not exist`).
