@@ -1,22 +1,29 @@
 {% extends "base.html" %}
-{% block title %}Suppliers - Restock{% endblock %}
+{% block title %}Suppliers - RestockR{% endblock %}
 {% block content %}
-<div class="d-flex justify-content-between align-items-center mb-3">
-  <h1 class="h3 mb-0">Suppliers</h1>
-  <a class="btn btn-outline-primary btn-sm" href="{{ url_for('suppliers.new') }}">New supplier</a>
+<div class="page-head">
+  <div>
+    <h1>Suppliers</h1>
+    <p class="page-sub">Who each product is ordered from, and how long they take to deliver.</p>
+  </div>
+  <div class="page-actions"><a class="btn btn-primary" href="{{ url_for('suppliers.new') }}">New supplier</a></div>
 </div>
-<table class="table table-hover align-middle">
-  <thead><tr><th>Name</th><th>Email</th><th class="num">Lead time (days)</th><th class="num">Products</th><th></th></tr></thead>
+<div class="table-card">
+<div class="table-scroll">
+<table class="table table-hover">
+  <thead><tr><th scope="col">Name</th><th scope="col">Email</th><th scope="col" class="num">Lead time (days)</th><th scope="col" class="num">Products</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead>
   <tbody>
   {% for s in suppliers %}
     <tr>
-      <td>{{ s.name }}</td><td>{{ s.email }}</td>
+      <th scope="row">{{ s.name }}</th><td>{{ s.email }}</td>
       <td class="num">{{ s.lead_time_days }}</td><td class="num">{{ s.products | length }}</td>
       <td class="text-end"><a href="{{ url_for('suppliers.edit', id=s.id) }}">Edit</a></td>
     </tr>
   {% else %}
-    <tr><td colspan="5" class="text-body-secondary">No suppliers yet.</td></tr>
+    <tr><td colspan="5" class="muted">No suppliers yet.</td></tr>
   {% endfor %}
   </tbody>
 </table>
+</div>
+</div>
 {% endblock %}

@@ -35,6 +35,17 @@
 
 ### Changed
 
+- `restock` looks like finished software and explains itself: it is called **RestockR** on screen. **Why:** it is
+  shown to interviewers, and the Bootstrap-starter look undersold it; a first-time viewer had to read the README to use
+  it. **Behavior:** a logo and wordmark, a dark teal sidebar with the draft count on Orders, a branded sign-in page,
+  cards and status chips on every page; the Stock page has four tiles (active, low, waiting approval with its S$
+  total, on the way), a banner naming each draft's supplier and total, filters (`?show=low|ordered|ok`), days-left
+  bars, and is sorted by days left; a guide at `/help` ("How to use RestockR"), linked from the sidebar and a ?
+  button; order emails come from `RestockR <orders@restock.example>`. **Constraints:** the Content-Security-Policy is
+  unchanged, so every style is in `static/css/app.css` (a test rejects inline `style` or `<script>`); Inter (text) and
+  Space Grotesk (headings) are served from the app (`static/vendor/fonts/`, OFL, sources in `SOURCES.md`); nothing behind the scenes is renamed (folder, image, namespaces, hostname, CLI stay `restock`); no database
+  change.
+
 - `restock` deploys are switched on (`apps/restock/deploy.disabled` removed). **Why:** the reserved-memory check passed: each
   worker has about 1.9 GiB, with 548, 384 and 176 Mi requested on k8s01, k8s02 and k8s03, so Restock's 544Mi still fits with
   one worker down. **Behavior:** merging to `main` now onboards it, deploys UAT, then waits for PRD approval. **Constraints:** the

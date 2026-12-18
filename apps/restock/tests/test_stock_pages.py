@@ -267,3 +267,93 @@ def test_inactive_products_listed_last_with_badge_and_edit_link(logged_in, db_se
     assert "Inactive" in row and "Low" not in row
     assert 'data-days-left="—"' in row
     assert f'href="/products/{off.id}/edit"' in row
+
+
+def _skus(html):
+    return re.findall(r'data-sku="([^"]+)"', html)
+
+
+def test_stock_rows_sorted_by_days_left(logged_in, db_session):
+    supplier = make_supplier(db_session)
+    make_product(db_session, supplier, sku="A", stock=10, daily_sales=2)
+    make_product(db_session, supplier, sku="B", stock=2, daily_sales=2, reorder_point=1)
+    make_product(db_session, supplier, sku="ZERO", stock=5, daily_sales=0)
+    make_product(db_session, supplier, sku="OFF", stock=1, daily_sales=2, active=False)
+    db_session.commit()
+    html = logged_in.get("/").get_data(as_text=True)
+    assert _skus(html) == ["B", "A", "ZERO", "OFF"]
+    assert "sorted by days left" in html
+
+
+def _filter_shop(session):
+    supplier = make_supplier(session)
+    make_product(session, supplier, sku="LOW", stock=1, reorder_point=5)
+    ordered = make_product(session, supplier, sku="ORD", stock=1, reorder_point=5)
+    make_product(session, supplier, sku="OK1", stock=50, reorder_point=5)
+    make_product(session, supplier, sku="OFF", stock=1, active=False)
+    make_draft(session, supplier, [(ordered, 10)])
+    session.commit()
+
+
+@pytest.mark.parametrize("show, expected", [("low", ["LOW"]), ("ordered", ["ORD"]), ("ok", ["OK1"])])
+def test_stock_filter_shows_one_status(logged_in, db_session, show, expected):
+    _filter_shop(db_session)
+    html = logged_in.get(f"/?show={show}").get_data(as_text=True)
+    assert _skus(html) == expected
+    link = re.search(rf'<a [^>]*data-filter="{show}"[^>]*>', html).group(0)
+    assert 'aria-current="true"' in link
+    assert re.search(r'data-filter="all"[^>]*>All <span class="count">4</span>', html)
+    assert re.search(r'data-filter="low"[^>]*>Low <span class="count">1</span>', html)
+
+
+@pytest.mark.parametrize("query", ["?show=%3Cscript%3E", "?show=LOW", "?show=", ""])
+def test_stock_filter_unknown_shows_all(logged_in, db_session, query):
+    _filter_shop(db_session)
+    html = logged_in.get("/" + query).get_data(as_text=True)
+    assert sorted(_skus(html)) == ["LOW", "OFF", "OK1", "ORD"]
+    assert "&lt;script&gt;" not in html
+    assert 'aria-current="true"' in re.search(r'<a [^>]*data-filter="all"[^>]*>', html).group(0)
+
+
+def test_stock_tiles_and_banner(logged_in, db_session):
+    kopi = make_supplier(db_session, name="Kopi Co", email="a@kopi.example")
+    dairy = make_supplier(db_session, name="Dairy Co", email="b@dairy.example")
+    beans = make_product(db_session, kopi, sku="BEANS", stock=1, unit_cost=Decimal("10.00"))
+    milk = make_product(db_session, dairy, sku="MILK", stock=1, unit_cost=Decimal("3.50"))
+    cups = make_product(db_session, dairy, sku="CUPS", stock=1, unit_cost=Decimal("1.00"))
+    make_product(db_session, kopi, sku="FINE", stock=50)
+    make_draft(db_session, kopi, [(beans, 4)])
+    make_draft(db_session, dairy, [(milk, 2)])
+    make_draft(db_session, dairy, [(cups, 3)]).status = "sent"
+    db_session.commit()
+    html = logged_in.get("/").get_data(as_text=True)
+    assert 'data-tile="active">4<' in html
+    assert 'data-tile="suppliers">2<' in html
+    assert 'data-tile="low">0<' in html  # every low product is on an open order
+    assert 'data-tile="waiting">2<' in html
+    assert 'data-tile="waiting-total">S$47.00<' in html
+    assert 'data-tile="on-the-way">1<' in html
+    assert "2 orders waiting for approval" in html
+    banner = html[html.index('class="approval-banner"'):].split("</section>", 1)[0]
+    assert "Kopi Co" in banner and "S$40.00" in banner and "Dairy Co" in banner and "S$7.00" in banner
+    assert 'href="/orders?tab=waiting"' in banner
+
+
+def test_days_left_bar(logged_in, db_session):
+    supplier = make_supplier(db_session)
+    make_product(db_session, supplier, sku="HALF", stock=7, daily_sales=2)  # 3.5 days
+    make_product(db_session, supplier, sku="LONG", stock=100, daily_sales=1)  # capped at 10
+    db_session.commit()
+    html = logged_in.get("/").get_data(as_text=True)
+    row = html[html.index('data-sku="HALF"'):].split("</tr>", 1)[0]
+    assert "bar-5" in row
+    row = html[html.index('data-sku="LONG"'):].split("</tr>", 1)[0]
+    assert "bar-10" in row
+
+
+def test_stock_page_empty_shop(logged_in, db_session):
+    for query in ("", "?show=low"):
+        html = logged_in.get("/" + query).get_data(as_text=True)
+        for tile in ("active", "suppliers", "low", "waiting", "on-the-way"):
+            assert f'data-tile="{tile}">0<' in html
+        assert "No products yet." in html

@@ -9,7 +9,7 @@ from flask import current_app
 
 from restock.models import PurchaseOrder
 
-SENDER = "Restock <orders@restock.example>"
+SENDER = "RestockR <orders@restock.example>"
 SHOP_NAME = "Tanjong Caf\u00e9"
 SMTP_TIMEOUT_SECONDS = 5
 

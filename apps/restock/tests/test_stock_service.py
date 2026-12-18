@@ -217,3 +217,26 @@ def test_import_uses_the_current_stock(db_session):
     _set_stock_behind_the_session(product.id, 30)
     stock.import_stock_csv(b"sku,stock\nA,25\n")
     assert [(m.change, m.stock_after) for m in movements(db_session)] == [(-5, 25)]
+
+
+def _row(name, status, left):
+    from types import SimpleNamespace
+    return (SimpleNamespace(name=name), status, left)
+
+
+def test_sort_stock_rows_by_days_left_then_no_sales_then_inactive():
+    rows = [_row("Zed", "inactive", None), _row("Beta", "ok", 5.0), _row("alpha", "ok", None),
+            _row("Gamma", "low", 1.0), _row("Abe", "inactive", None)]
+    names = [r[0].name for r in stock.sort_stock_rows(rows)]
+    assert names == ["Gamma", "Beta", "alpha", "Abe", "Zed"]
+
+
+def test_filter_and_count_stock_rows():
+    rows = [_row("A", "low", 1.0), _row("B", "ordered", 2.0), _row("C", "ok", 9.0), _row("D", "inactive", None)]
+    assert [r[0].name for r in stock.filter_stock_rows(rows, "low")] == ["A"]
+    assert [r[0].name for r in stock.filter_stock_rows(rows, "ordered")] == ["B"]
+    assert [r[0].name for r in stock.filter_stock_rows(rows, "ok")] == ["C"]
+    for junk in (None, "", "LOW", "inactive", "<script>"):
+        assert len(stock.filter_stock_rows(rows, junk)) == 4
+    assert stock.count_by_status(rows) == {"all": 4, "low": 1, "ordered": 1, "ok": 1}
+    assert stock.STOCK_FILTERS == ("low", "ordered", "ok")

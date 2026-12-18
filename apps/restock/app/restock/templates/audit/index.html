@@ -1,18 +1,24 @@
 {% extends "base.html" %}
-{% block title %}Audit log - Restock{% endblock %}
+{% block title %}Audit log - RestockR{% endblock %}
 {% block content %}
-<h1 class="h3 mb-3">Audit log</h1>
-<p class="text-body-secondary">The latest {{ limit }} entries, newest first.</p>
-<div class="table-responsive">
-<table class="table table-sm align-middle">
-  <thead><tr><th>Time</th><th>Who</th><th>Action</th><th>Target</th><th>Details</th></tr></thead>
+<div class="page-head">
+  <div>
+    <h1>Audit log</h1>
+    <p class="page-sub">The latest {{ limit }} entries, newest first. The background check is recorded as <code>system</code>.</p>
+  </div>
+</div>
+<div class="table-card">
+<div class="table-scroll">
+<table class="table table-sm">
+  <thead><tr><th scope="col">Time</th><th scope="col">Who</th><th scope="col">Action</th><th scope="col">Target</th><th scope="col">Details</th></tr></thead>
   <tbody>
   {% for e in entries %}
     <tr><td class="text-nowrap">{{ e.at | localtime }}</td><td>{{ e.actor }}</td><td><code>{{ e.action }}</code></td><td>{{ e.target }}</td><td>{{ e.details }}</td></tr>
   {% else %}
-    <tr><td colspan="5" class="text-body-secondary">Nothing recorded yet.</td></tr>
+    <tr><td colspan="5" class="muted">Nothing recorded yet.</td></tr>
   {% endfor %}
   </tbody>
 </table>
+</div>
 </div>
 {% endblock %}

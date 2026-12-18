@@ -13,12 +13,13 @@ from restock.extensions import csrf, db, limiter, migrate
 log = logging.getLogger(__name__)
 MIGRATIONS_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "migrations")
 
+# (label, endpoint, icon name from templates/_icons.html)
 NAV = [
-    ("Stock", "stock.index"),
-    ("Orders", "orders.index"),
-    ("Suppliers", "suppliers.index"),
-    ("Audit log", "audit.index"),
-    ("Demo", "demo.index"),
+    ("Stock", "stock.index", "stock"),
+    ("Orders", "orders.index", "orders"),
+    ("Suppliers", "suppliers.index", "suppliers"),
+    ("Audit log", "audit.index", "audit"),
+    ("Demo tools", "demo.index", "demo"),
 ]
 
 
@@ -41,6 +42,7 @@ def create_app(config_name: str | None = None) -> Flask:
 
     from restock import cli, filters, models, security  # noqa: F401  (models register their tables on db.metadata)
     from restock.blueprints.health import bp as health_bp
+    from restock.blueprints.help import bp as help_bp
 
     from restock.blueprints.auth import bp as auth_bp
     from restock.services.stock import MAX_CSV_BYTES
@@ -58,6 +60,7 @@ def create_app(config_name: str | None = None) -> Flask:
     app.register_blueprint(orders_bp)
     app.register_blueprint(audit_bp)
     app.register_blueprint(demo_bp)
+    app.register_blueprint(help_bp)
     filters.register(app)
     cli.register(app)
     app.before_request(_require_login)
@@ -112,14 +115,27 @@ def _require_login():
 
 
 def _nav_context(app: Flask) -> dict:
-    """The navbar: only the pages that exist, and a log-out form while the manager is signed in."""
+    """The sidebar: only the pages that exist, the number of drafts on Orders, and a log-out form while the
+    manager is signed in. Signed out, nothing touches the database."""
     from flask import session
+    from sqlalchemy import func, select
 
-    items = [(label, endpoint) for label, endpoint in NAV if endpoint in app.view_functions]
+    from restock.models import PurchaseOrder
+    from restock.services.mailer import SHOP_NAME
+
+    logged_in = bool(session.get("manager"))
+    waiting = 0
+    if logged_in:
+        waiting = db.session.scalar(
+            select(func.count()).select_from(PurchaseOrder).where(PurchaseOrder.status == "draft")
+        )
     return {
-        "logged_in": bool(session.get("manager")),
-        "nav_items": items,
-        "show_logout": bool(session.get("manager")) and "auth.logout" in app.view_functions,
+        "logged_in": logged_in,
+        "nav_items": [item for item in NAV if item[1] in app.view_functions],
+        "show_logout": logged_in and "auth.logout" in app.view_functions,
+        "has_help": "help.index" in app.view_functions,
+        "waiting_orders": waiting,
+        "shop_name": SHOP_NAME,
     }
 
 

@@ -1,0 +1,90 @@
+{% extends "base.html" %}
+{% from "_macros.html" import status_badge %}
+{% block title %}Guide - RestockR{% endblock %}
+{% block content %}
+<div class="guide">
+  <div class="guide-intro">
+    <div class="eyebrow">Guide</div>
+    <h1>How to use RestockR</h1>
+    <p>RestockR watches your stock and drafts purchase orders for you. You stay in charge: nothing reaches a supplier until you approve it.</p>
+  </div>
+
+  <section class="card-panel">
+    <h2>The ordering cycle</h2>
+    <ol class="cycle">
+      <li><span class="step-no">1</span><strong>RestockR checks</strong>
+        <p>Every few minutes it compares each product's stock with its reorder point. You can also press <b>Run check now</b> on Stock.</p></li>
+      <li><span class="step-no">2</span><strong>It drafts an order</strong>
+        <p>Products at or below their reorder point go on a draft order, one per supplier, for each product's reorder quantity.</p></li>
+      <li><span class="step-no">3</span><strong>You approve</strong>
+        <p>Open the draft, adjust quantities (0 removes a line) and press <b>Approve and send</b>. RestockR emails the supplier.</p></li>
+      <li><span class="step-no">4</span><strong>You receive</strong>
+        <p>When the delivery arrives, press <b>Mark received</b> on the order. The stock goes back up.</p></li>
+    </ol>
+  </section>
+
+  <section class="card-panel">
+    <h2>Your first two minutes</h2>
+    <ol class="walkthrough">
+      <li>On <b>Stock</b>, look at <b>Days left</b>: how long each product lasts at its usual daily sales.</li>
+      <li>Press <b>Simulate a day of sales</b>. A few products turn {{ status_badge("low") }}.</li>
+      <li>Press <b>Run check now</b>. A banner says how many orders wait for your approval.</li>
+      <li>Open <b>Orders</b>, open a draft, change a quantity and press <b>Approve and send</b>.</li>
+      <li>Open the test inbox at <a href="/mailpit">/mailpit</a> to see the email the supplier received.</li>
+      <li>Back on the order, press <b>Mark received</b>. On <b>Stock</b> the products are {{ status_badge("ok") }} again.</li>
+      <li>Open <b>Audit log</b> to see every step, with who did it and when.</li>
+    </ol>
+    <p class="muted">Changed too much? <b>Demo tools</b> → <b>Reset demo data</b> puts the shop back. The audit log is kept.</p>
+  </section>
+
+  <div class="guide-pair">
+    <section class="card-panel">
+      <h2>What the words mean</h2>
+      <dl class="terms">
+        <dt>Reorder point</dt><dd>At or below this stock, the product is Low and goes on the next draft.</dd>
+        <dt>Reorder quantity</dt><dd>How many RestockR puts on the draft. You can change it before you approve.</dd>
+        <dt>Days left</dt><dd>Stock divided by usual daily sales.</dd>
+        <dt>Lead time</dt><dd>Days a supplier usually takes to deliver.</dd>
+      </dl>
+      <p class="chips-line">{{ status_badge("ok") }} {{ status_badge("low") }} {{ status_badge("ordered") }} {{ status_badge("inactive") }}
+        <span>Ordered means the product is on an open order. Inactive products are never ordered.</span></p>
+    </section>
+    <section class="card-panel">
+      <h2>Order statuses</h2>
+      <p class="flow"><span class="chip chip-draft">Waiting</span> → <span class="chip chip-sent">Sent</span> → <span class="chip chip-received">Received</span></p>
+      <ul class="plain-list">
+        <li><b>Waiting</b>: a draft for you to review. Approve it, or <b>Reject</b> it with a reason.</li>
+        <li><b>Send failed</b>: the email didn't go. The order shows the error and a <b>Retry</b> button.</li>
+        <li><b>Sent</b>: the supplier has it. A sent order can't be taken back in RestockR; contact the supplier.</li>
+        <li><b>Received</b>: the stock was added back.</li>
+      </ul>
+    </section>
+  </div>
+
+  <section class="card-panel">
+    <h2>Everyday tasks</h2>
+    <div class="tasks">
+      <div><strong>Record a sale or a correction</strong>
+        <p>Stock → <b>Record stock change</b>. A sale takes stock off; an adjustment adds or removes it, with a note.</p></div>
+      <div><strong>Load a stock count</strong>
+        <p>Stock → <b>Import stock count</b>. A CSV with the header <code>sku,stock</code>, up to 1000 rows and 1 MB. One bad row rejects the whole file and lists what to fix.</p></div>
+      <div><strong>Add a product or supplier</strong>
+        <p><b>New product</b> on Stock; suppliers are added on <b>Suppliers</b>. Every product belongs to one supplier.</p></div>
+      <div><strong>Find out who did what</strong>
+        <p><b>Audit log</b> lists the latest 200 steps. Checks run by the timer show as <code>system</code>.</p></div>
+    </div>
+  </section>
+
+  <section class="card-panel">
+    <h2>Good to know</h2>
+    <div class="faq">
+      <div><strong>An order appeared that I didn't create.</strong>
+        <p>The automatic check drafted it. It won't be sent until you approve it.</p></div>
+      <div><strong>Where do the emails go?</strong>
+        <p>In this demo, only to the test inbox at <a href="/mailpit">/mailpit</a>. Nothing reaches a real supplier.</p></div>
+      <div><strong>I was sent back to the sign-in page.</strong>
+        <p>A session lasts 8 hours. Sign in again; everything you saved is still there.</p></div>
+    </div>
+  </section>
+</div>
+{% endblock %}

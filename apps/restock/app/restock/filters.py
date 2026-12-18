@@ -25,5 +25,12 @@ def register(app: Flask) -> None:
         local = value.astimezone(zone)
         return f"{local.day} {local:%b %Y}, {local:%H:%M}"
 
+    def days_bar(left: float | None) -> int:
+        """Width step 0-10 of the days-left bar: 7 days or more is a full bar."""
+        if left is None:
+            return 0
+        return max(0, min(10, round(left / 7 * 10)))
+
     app.add_template_filter(money, "money")
+    app.add_template_filter(days_bar, "days_bar")
     app.add_template_filter(localtime, "localtime")

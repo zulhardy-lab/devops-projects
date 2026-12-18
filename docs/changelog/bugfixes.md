@@ -10,6 +10,17 @@
 
 ## Fixed Issues
 
+#### RestockR pages scrolled sideways on a phone (2026-12-18)
+- **Problem:** at 375 px wide, the Stock page was 854 px wide, so the whole page (sidebar, banner, tiles) could be
+  dragged sideways, not just the product table. Found by code review of the redesign before merge, measuring the
+  page in a browser.
+- **Root cause:** the hidden "Actions" column heading uses Bootstrap's `visually-hidden`, which is
+  `position: absolute`. With no positioned parent, it escaped the table's scroll box (`.table-scroll`) and stretched
+  the page to the table's full width.
+- **Fix:** `.table-scroll` is `position: relative`, so the label stays inside the box that scrolls. Measured after the
+  fix: every page fits 375 px. Test: `test_table_scroll_contains_hidden_labels`.
+- **Regression risk:** low; CSS only, the table still scrolls inside its card.
+
 #### Docs named the rebuilt database copy `-3` (2026-12-05)
 - **Problem:** the docs said a copy lost with its worker comes back as a new instance numbered `-3`. In the UAT test
   (k8s01 shut down) the rebuild worked, but the new copy came back as `linux-quiz-pg-1` on k8s02, with a new volume,

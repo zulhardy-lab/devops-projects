@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 36 36" role="img" aria-label="RestockR">
+  <rect width="36" height="36" rx="10" fill="#2DD4BF"/>
+  <g fill="none" stroke="#0F2A2E" stroke-width="2.2" stroke-linejoin="round">
+    <path d="M18 8.5 27 13v10l-9 4.5L9 23V13z"/>
+    <path d="M9 13l9 4.5 9-4.5"/>
+    <path d="M18 17.5v10M13.5 10.7l9 4.5"/>
+  </g>
+</svg>

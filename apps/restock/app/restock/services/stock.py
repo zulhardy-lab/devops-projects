@@ -163,3 +163,31 @@ def days_left(product: Product) -> float | None:
     if product.daily_sales == 0:
         return None
     return product.stock / product.daily_sales
+
+
+# The stock page. A row is (product, status, days_left), status one of ok, low, ordered, inactive.
+STOCK_FILTERS = ("low", "ordered", "ok")
+
+
+def sort_stock_rows(rows: list) -> list:
+    """Active products by days left, soonest first (no daily sales after them, by name); inactive ones last, by name."""
+    active = [r for r in rows if r[1] != "inactive"]
+    inactive = [r for r in rows if r[1] == "inactive"]
+    active.sort(key=lambda r: (r[2] is None, r[2] or 0, r[0].name.casefold()))
+    inactive.sort(key=lambda r: r[0].name.casefold())
+    return active + inactive
+
+
+def filter_stock_rows(rows: list, show: str | None) -> list:
+    """Only the rows with that status when `show` is one of STOCK_FILTERS; every row otherwise."""
+    if show in STOCK_FILTERS:
+        return [r for r in rows if r[1] == show]
+    return list(rows)
+
+
+def count_by_status(rows: list) -> dict[str, int]:
+    counts = {"all": len(rows), **{name: 0 for name in STOCK_FILTERS}}
+    for _, status, _ in rows:
+        if status in STOCK_FILTERS:
+            counts[status] += 1
+    return counts

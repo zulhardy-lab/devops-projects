@@ -170,3 +170,14 @@ def test_expired_form_while_signed_in_goes_back(app, logged_in):
         headers = {"Referer": referer} if referer else {}
         response = logged_in.post("/demo/simulate", data={}, headers=headers)
         assert response.headers["Location"] == "/", referer
+
+
+def test_login_page_is_branded(app, client):
+    app.config["WTF_CSRF_ENABLED"] = True  # the testing config turns it off
+    html = client.get("/login").get_data(as_text=True)
+    assert "Stock that reorders itself." in html
+    assert 'class="login-brand"' in html
+    assert 'name="csrf_token"' in html
+    assert '<label for="username"' in html and '<label for="password"' in html
+    assert ">Sign in</button>" in html
+    assert "never to real suppliers" in html

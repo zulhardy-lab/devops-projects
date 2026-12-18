@@ -1,56 +1,90 @@
 {% extends "base.html" %}
 {% from "_macros.html" import status_badge %}
-{% block title %}Stock - Restock{% endblock %}
+{% from "_icons.html" import icon %}
+{% block title %}Stock - RestockR{% endblock %}
 {% block content %}
-<div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
-  <h1 class="h3 mb-0">Stock</h1>
-  <div class="d-flex flex-wrap gap-2">
-    <form method="post" action="{{ url_for('orders.run_check') }}">
-      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-      <button class="btn btn-primary btn-sm" type="submit">Run check now</button>
-    </form>
+<div class="page-head">
+  <div>
+    <h1>Stock</h1>
+    <p class="page-sub">{{ tiles.active }} product{{ "" if tiles.active == 1 else "s" }} from {{ tiles.suppliers }} supplier{{ "" if tiles.suppliers == 1 else "s" }}
+      · Last check {{ last_check_at | localtime }}{% if last_check_summary %} · {{ last_check_summary }}{% endif %}</p>
+  </div>
+  <div class="page-actions">
+    <a class="btn btn-outline-primary" href="{{ url_for('stock.change') }}">Record stock change</a>
+    <a class="btn btn-outline-primary" href="{{ url_for('stock.import_csv') }}">Import stock count</a>
     <form method="post" action="{{ url_for('demo.simulate') }}">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-      <button class="btn btn-outline-secondary btn-sm" type="submit">Simulate a day of sales</button>
+      <button class="btn btn-outline-secondary" type="submit">Simulate a day of sales</button>
     </form>
-    <a class="btn btn-outline-primary btn-sm" href="{{ url_for('stock.change') }}">Record stock change</a>
-    <a class="btn btn-outline-primary btn-sm" href="{{ url_for('stock.import_csv') }}">Import stock count</a>
-    <a class="btn btn-outline-primary btn-sm" href="{{ url_for('stock.product_new') }}">New product</a>
+    <form method="post" action="{{ url_for('orders.run_check') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button class="btn btn-primary" type="submit">{{ icon('refresh', 16) }} Run check now</button>
+    </form>
   </div>
 </div>
-{% if waiting %}
-<div class="alert alert-warning" role="status">
-  <a href="{{ url_for('orders.index', tab='waiting') }}" class="alert-link">{{ waiting }} order{{ "" if waiting == 1 else "s" }} waiting for approval &rarr;</a>
-</div>
+
+{% if drafts %}
+<section class="approval-banner" aria-label="Orders waiting for approval">
+  <span class="approval-icon">{{ icon('orders', 20) }}</span>
+  <div class="approval-text">
+    <strong>{{ waiting }} order{{ "" if waiting == 1 else "s" }} waiting for approval</strong>
+    <ul>
+      {% for po in drafts %}<li>{{ po.supplier.name }} · {{ po.total | money }}</li>{% endfor %}
+    </ul>
+  </div>
+  <a class="btn btn-outline-secondary" href="{{ url_for('orders.index', tab='waiting') }}">Review orders</a>
+</section>
 {% endif %}
-<p class="text-body-secondary">
-  Last check: {{ last_check_at | localtime }}{% if last_check_summary %} &middot; {{ last_check_summary }}{% endif %}
-</p>
-<div class="table-responsive">
-<table class="table table-hover align-middle">
-  <thead>
-    <tr>
-      <th>Product</th><th>SKU</th><th class="num">Stock</th><th class="num">Reorder point</th>
-      <th class="num">Days left</th><th class="num">Unit cost</th><th>Supplier</th><th>Status</th><th></th>
-    </tr>
-  </thead>
-  <tbody>
-  {% for p, status, left in rows %}
-    <tr data-sku="{{ p.sku }}"{% if status == "inactive" %} class="text-body-secondary opacity-75"{% endif %}>
-      <td>{{ p.name }} <span class="text-body-secondary small">{{ p.unit }}</span></td>
-      <td><code>{{ p.sku }}</code></td>
-      <td class="num">{{ p.stock }}</td>
-      <td class="num">{{ p.reorder_point }}</td>
-      <td class="num" data-days-left="{{ '\u2014' if left is none else '%.1f' % left }}">{{ "\u2014" if left is none else "%.1f" % left }}</td>
-      <td class="num">{{ p.unit_cost | money }}</td>
-      <td>{{ p.supplier.name }}</td>
-      <td>{{ status_badge(status) }}</td>
-      <td class="text-end"><a href="{{ url_for('stock.product_edit', id=p.id) }}">Edit</a></td>
-    </tr>
-  {% else %}
-    <tr><td colspan="9" class="text-body-secondary">No products yet.</td></tr>
-  {% endfor %}
-  </tbody>
-</table>
+
+<div class="tiles">
+  <div class="tile"><div class="tile-label">Active products</div><div class="tile-value" data-tile="active">{{ tiles.active }}</div>
+    <div class="tile-note">across <span data-tile="suppliers">{{ tiles.suppliers }}</span> supplier{{ "" if tiles.suppliers == 1 else "s" }}</div></div>
+  <div class="tile"><div class="tile-label">Low stock</div><div class="tile-value{% if tiles.low %} tile-warn{% endif %}" data-tile="low">{{ tiles.low }}</div>
+    <div class="tile-note">at or below reorder point</div></div>
+  <div class="tile"><div class="tile-label">Waiting approval</div><div class="tile-value" data-tile="waiting">{{ tiles.waiting }}</div>
+    <div class="tile-note"><span data-tile="waiting-total">{{ tiles.waiting_total | money }}</span> in total</div></div>
+  <div class="tile"><div class="tile-label">On the way</div><div class="tile-value" data-tile="on-the-way">{{ tiles.on_the_way }}</div>
+    <div class="tile-note">sent, not yet received</div></div>
+</div>
+
+<div class="table-card">
+  <div class="table-tools">
+    <nav class="filters" aria-label="Show products">
+      {% for key, label in (("all", "All"), ("low", "Low"), ("ordered", "Ordered"), ("ok", "OK")) %}
+      <a class="filter" data-filter="{{ key }}" href="{{ url_for('stock.index') if key == 'all' else url_for('stock.index', show=key) }}"{% if show == key %} aria-current="true"{% endif %}>{{ label }} <span class="count">{{ counts[key] }}</span></a>
+      {% endfor %}
+    </nav>
+    <a class="table-tools-link" href="{{ url_for('stock.product_new') }}">+ New product</a>
+  </div>
+  <div class="table-scroll">
+  <table class="table table-hover">
+    <thead>
+      <tr>
+        <th scope="col">Product</th><th scope="col">SKU</th><th scope="col" class="num">Stock</th><th scope="col" class="num">Reorder at</th>
+        <th scope="col">Days left</th><th scope="col" class="num">Unit cost</th><th scope="col">Supplier</th><th scope="col">Status</th><th scope="col"><span class="visually-hidden">Actions</span></th>
+      </tr>
+    </thead>
+    <tbody>
+    {% for p, status, left in rows %}
+      <tr data-sku="{{ p.sku }}"{% if status == "inactive" %} class="row-inactive"{% endif %}>
+        <th scope="row" class="cell-name">{{ p.name }}<span class="sub">{{ p.unit }}</span></th>
+        <td><code>{{ p.sku }}</code></td>
+        <td class="num">{{ p.stock }}</td>
+        <td class="num">{{ p.reorder_point }}</td>
+        <td data-days-left="{{ '\u2014' if left is none else '%.1f' % left }}">
+          <span class="days">{% if left is not none %}<span class="bar bar-{{ left | days_bar }} bar-{{ status }}" aria-hidden="true"><span></span></span>{% endif %}{{ "\u2014" if left is none else "%.1f" % left }}</span>
+        </td>
+        <td class="num">{{ p.unit_cost | money }}</td>
+        <td>{{ p.supplier.name }}</td>
+        <td>{{ status_badge(status) }}</td>
+        <td class="text-end"><a href="{{ url_for('stock.product_edit', id=p.id) }}">Edit</a></td>
+      </tr>
+    {% else %}
+      <tr><td colspan="9" class="muted">{{ "No products yet." if counts.all == 0 else "No products with this status." }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  <div class="table-foot">Showing {{ rows | length }} of {{ counts.all }} · sorted by days left, soonest first</div>
 </div>
 {% endblock %}

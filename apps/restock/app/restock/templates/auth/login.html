@@ -1,27 +1,47 @@
 {% extends "base.html" %}
-{% block title %}Log in - Restock{% endblock %}
+{% from "_icons.html" import icon %}
+{% block title %}Sign in - RestockR{% endblock %}
 {% block content %}
-<div class="row justify-content-center">
-  <div class="col-md-5 col-lg-4">
-    <h1 class="h3 mb-3">Restock</h1>
-    {% if not configured %}
-    <div class="alert alert-warning" role="alert">The manager password is not configured, so nobody can log in.</div>
-    {% elif failed %}
-    <div class="alert alert-danger" role="alert">Wrong user name or password.</div>
-    {% endif %}
-    <form method="post" action="{{ url_for('auth.login') }}">
-      {{ form.hidden_tag() }}
-      <input type="hidden" name="next" value="{{ next_url }}">
-      <div class="mb-3">
-        {{ form.username.label(class_="form-label") }}
-        {{ form.username(class_="form-control", autocomplete="username", autofocus=True) }}
-      </div>
-      <div class="mb-3">
-        {{ form.password.label(class_="form-label") }}
-        {{ form.password(class_="form-control", autocomplete="current-password") }}
-      </div>
-      <button class="btn btn-primary" type="submit">Log in</button>
-    </form>
-  </div>
+<div class="login-split">
+  <section class="login-brand">
+    <div class="login-logo">
+      <img src="{{ url_for('static', filename='img/logo.svg') }}" alt="" width="48" height="48">
+      <span class="login-wordmark">Restock<span class="brand-r">R</span></span>
+    </div>
+    <div class="login-pitch">
+      <h1>Stock that reorders itself.</h1>
+      <p>RestockR spots what's running low, drafts the purchase order and emails your supplier once you approve.</p>
+    </div>
+    <ul class="login-facts">
+      <li>{{ icon('check', 20) }}One draft order per supplier, ready to review</li>
+      <li>{{ icon('check', 20) }}Nothing is sent until you approve it</li>
+      <li>{{ icon('check', 20) }}Every step recorded in the audit log</li>
+    </ul>
+  </section>
+  <section class="login-panel">
+    <div class="login-form">
+      <h2>Sign in</h2>
+      <p class="muted">{{ shop_name }} · stock and ordering</p>
+      {% if not configured %}
+      <div class="alert alert-warning" role="alert">The manager password is not configured, so nobody can log in.</div>
+      {% elif failed %}
+      <div class="alert alert-danger" role="alert">Wrong user name or password.</div>
+      {% endif %}
+      <form method="post" action="{{ url_for('auth.login') }}">
+        {{ form.hidden_tag() }}
+        <input type="hidden" name="next" value="{{ next_url }}">
+        <div class="mb-3">
+          {{ form.username.label() }}
+          {{ form.username(class_="form-control form-control-lg", autocomplete="username", autofocus=True) }}
+        </div>
+        <div class="mb-4">
+          {{ form.password.label() }}
+          {{ form.password(class_="form-control form-control-lg", autocomplete="current-password") }}
+        </div>
+        <button class="btn btn-primary btn-lg w-100" type="submit">Sign in</button>
+      </form>
+      <p class="login-note">Demo shop. Orders are emailed only to a test inbox, never to real suppliers.</p>
+    </div>
+  </section>
 </div>
 {% endblock %}
