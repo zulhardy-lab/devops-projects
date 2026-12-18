@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}{{ po.number }} - Restock{% endblock %}
+{% block title %}{{ po.number }} - RestockR{% endblock %}
 {% block content %}
 {% macro post_button(action, label, style) %}
 <form method="post" action="{{ url_for(action, id=po.id) }}" class="d-inline">

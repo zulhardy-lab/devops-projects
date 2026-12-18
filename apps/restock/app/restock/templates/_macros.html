@@ -14,8 +14,16 @@
 {% endmacro %}
 
 {% macro status_badge(status) %}
-{% if status == "ordered" %}<span class="badge text-bg-info">Ordered</span>
-{% elif status == "low" %}<span class="badge text-bg-warning">Low</span>
-{% elif status == "inactive" %}<span class="badge text-bg-secondary">Inactive</span>
-{% else %}<span class="badge text-bg-success">OK</span>{% endif %}
+{% if status == "ordered" %}<span class="chip chip-ordered">Ordered</span>
+{% elif status == "low" %}<span class="chip chip-low">Low</span>
+{% elif status == "inactive" %}<span class="chip chip-inactive">Inactive</span>
+{% else %}<span class="chip chip-ok">OK</span>{% endif %}
+{% endmacro %}
+
+{% macro order_chip(po) %}
+{% if po.status == "draft" %}<span class="chip chip-draft">Waiting</span>
+{% elif po.status == "sent" %}<span class="chip chip-sent">Sent</span>
+{% elif po.status == "send_failed" %}<span class="chip chip-failed">Send failed</span>
+{% elif po.status == "rejected" %}<span class="chip chip-rejected">Rejected</span>
+{% else %}<span class="chip chip-received">Received</span>{% endif %}
 {% endmacro %}
