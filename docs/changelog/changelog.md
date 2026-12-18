@@ -42,8 +42,8 @@
   total, on the way), a banner naming each draft's supplier and total, filters (`?show=low|ordered|ok`), days-left
   bars, and is sorted by days left; a guide at `/help` ("How to use RestockR"), linked from the sidebar and a ?
   button; order emails come from `RestockR <orders@restock.example>`. **Constraints:** the Content-Security-Policy is
-  unchanged, so every style is in `static/css/app.css` (a test rejects inline `style` or `<script>`); system fonts for
-  now; nothing behind the scenes is renamed (folder, image, namespaces, hostname, CLI stay `restock`); no database
+  unchanged, so every style is in `static/css/app.css` (a test rejects inline `style` or `<script>`); Inter (text) and
+  Space Grotesk (headings) are served from the app (`static/vendor/fonts/`, OFL, sources in `SOURCES.md`); nothing behind the scenes is renamed (folder, image, namespaces, hostname, CLI stay `restock`); no database
   change.
 
 - `restock` deploys are switched on (`apps/restock/deploy.disabled` removed). **Why:** the reserved-memory check passed: each

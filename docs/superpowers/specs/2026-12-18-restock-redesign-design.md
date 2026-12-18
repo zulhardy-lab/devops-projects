@@ -80,6 +80,9 @@ CSP, so either:
 **Picked: self-host** (closest to the mockup), as long as the owner approves the download when the plan reaches it;
 if not, the system stack, which changes only `app.css`.
 
+**Done (2026-12-18):** the owner approved; the files sit under `static/vendor/fonts/`, taken from the Fontsource npm
+packages (checksums in `static/vendor/SOURCES.md`), about 70 KB together.
+
 **Filter buttons:** plain links (`/?show=low`), filtered on the server. No JavaScript, works with the CSP, easy to
 test. (Client-side filtering would need a new script file for no real gain.)
 

@@ -80,7 +80,8 @@ Decisions worth knowing:
 All pages need the manager login, except `/login`, `/healthz`, `/readyz` and static files. Anything else
 redirects to the login page. Signed in, every page has a sidebar (the Orders link shows how many drafts wait) and a
 **?** button that opens the guide. All styling is in `static/css/app.css`: the Content-Security-Policy blocks inline
-styles and scripts, and a test fails if a template uses one.
+styles and scripts, and a test fails if a template uses one. Fonts (Inter, Space Grotesk) are served from the app too,
+like Bootstrap: see `static/vendor/SOURCES.md`.
 
 | Page | What it does |
 |---|---|

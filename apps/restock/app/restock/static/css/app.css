@@ -1,6 +1,16 @@
 /* RestockR theme on top of the vendored Bootstrap 5. Everything visual lives here: the CSP (default-src 'self')
    blocks inline styles, so templates only use classes. */
 
+/* Fonts: served from this site (the CSP allows only 'self'). SIL Open Font License, see vendor/fonts/. */
+@font-face {
+  font-family: "Inter"; font-style: normal; font-weight: 100 900; font-display: swap;
+  src: url("../vendor/fonts/inter-latin-wght-normal.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Space Grotesk"; font-style: normal; font-weight: 300 700; font-display: swap;
+  src: url("../vendor/fonts/space-grotesk-latin-wght-normal.woff2") format("woff2");
+}
+
 :root {
   --rr-sidebar: #0F2A2E;
   --rr-sidebar-hover: #18393E;
@@ -17,7 +27,8 @@
   --rr-head-bg: #F8FAFB;
   --rr-text: #111827;
   --rr-muted: #4B5563;
-  --rr-font: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --rr-font: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --rr-font-display: "Space Grotesk", var(--rr-font);
 
   --bs-body-font-family: var(--rr-font);
   --bs-body-bg: var(--rr-page);
@@ -32,6 +43,8 @@
   --bs-primary-rgb: 14, 124, 116;
 }
 
+h1, h2, h3, h4, h5, .h1, .h2, .h3, .h4, .h5,
+.brand-name, .login-wordmark, .tile-value, .step-no { font-family: var(--rr-font-display); }
 h1, h2, h3, h4, h5, .h1, .h2, .h3, .h4, .h5 { font-weight: 700; letter-spacing: -0.01em; }
 code { color: #374151; }
 

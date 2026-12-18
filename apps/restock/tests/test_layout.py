@@ -75,3 +75,22 @@ def test_table_scroll_contains_hidden_labels():
     css = (Path(__file__).resolve().parents[1] / "app/restock/static/css/app.css").read_text(encoding="utf-8")
     rule = re.search(r"\.table-scroll\s*\{([^}]*)\}", css)
     assert rule and re.search(r"position:\s*relative", rule.group(1)), ".table-scroll needs position: relative"
+
+
+FONTS = ("inter-latin-wght-normal.woff2", "space-grotesk-latin-wght-normal.woff2")
+
+
+def test_fonts_are_self_hosted(client):
+    """Inter (text) and Space Grotesk (headings) come from this site: the CSP blocks font hosts."""
+    import re
+
+    css = client.get("/static/css/app.css").get_data(as_text=True)
+    assert not re.search(r"url\(\s*['\"]?(https?:)?//", css), "app.css must not load anything from another host"
+    for name in FONTS:
+        assert f'url("../vendor/fonts/{name}")' in css
+        response = client.get(f"/static/vendor/fonts/{name}")
+        assert response.status_code == 200
+        assert response.data[:4] == b"wOF2"
+    assert '"Inter"' in css and '"Space Grotesk"' in css
+    for licence in ("OFL-Inter.txt", "OFL-SpaceGrotesk.txt"):
+        assert client.get(f"/static/vendor/fonts/{licence}").status_code == 200
