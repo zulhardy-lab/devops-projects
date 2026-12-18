@@ -178,7 +178,7 @@ code { color: #374151; }
 .tile-note { font-size: 13px; color: var(--rr-muted); }
 .tiles-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .tiles-5 { grid-template-columns: repeat(5, minmax(0, 1fr)); }
-.tiles-5 .tile-value { font-size: 26px; }
+.tiles-5 .tile-value { font-size: 24px; overflow-wrap: anywhere; }
 .tile-link { color: inherit; text-decoration: none; }
 .tile-link > span { display: block; }
 .tile-link .tile-note { color: var(--rr-accent-dark); font-weight: 600; text-decoration: underline; }
@@ -304,6 +304,12 @@ code { color: #374151; }
 .login-form label { display: block; font-weight: 600; font-size: 14px; margin-bottom: 8px; color: #1F2937; }
 .login-note { margin: 20px 0 0; font-size: 13px; line-height: 1.5; color: var(--rr-muted); }
 
+/* Small laptop: an amount like S$22,352.05 does not fit in a fifth of the page */
+@media (max-width: 1399.98px) {
+  .tiles-5 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .tiles-5 > :last-child { grid-column: span 2; }
+}
+
 /* Tablet: two columns where four would be cramped next to the sidebar */
 @media (max-width: 1199.98px) {
   .cycle, .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -325,6 +331,7 @@ code { color: #374151; }
   .tiles-3 .tile, .tiles-5 .tile { padding: 14px; }
   .tiles-3 .tile-value, .tiles-5 .tile-value { font-size: 20px; overflow-wrap: anywhere; }
   .section-head .filters { margin-left: 0; }
+  .spend-label { display: block; width: min-content; height: 36px; text-align: center; white-space: normal; } /* "Mon 14" on two lines */
   .order-facts { grid-template-columns: 1fr; gap: 2px; }
   .order-facts dd { margin-bottom: 8px; }
   .reject-form { flex-wrap: wrap; }
