@@ -27,6 +27,7 @@ from restock.services.stock import (
     open_product_ids,
     product_status,
     record_sale,
+    record_waste,
     sort_stock_rows,
 )
 
@@ -139,10 +140,15 @@ def change():
             form.product_id.data = wanted
     if form.validate_on_submit():
         product = lock_products([form.product_id.data])[form.product_id.data]
+        details = ""
         try:
             if form.kind.data == "sale":
                 record_sale(product, form.quantity.data)
                 action, text = "stock.sale", f"Sold {form.quantity.data} of {product.sku}."
+            elif form.kind.data == "waste":
+                record_waste(product, form.quantity.data, form.waste_reason.data, form.note.data)
+                action, text = "stock.wasted", f"Recorded {form.quantity.data} of {product.sku} as waste."
+                details = f"{form.quantity.data} {form.waste_reason.data}, "
             else:
                 adjust(product, form.quantity.data, form.note.data or "")
                 action, text = "stock.adjusted", f"Adjusted {product.sku} by {form.quantity.data:+d}."
@@ -150,7 +156,7 @@ def change():
             db.session.rollback()
             (form.note if "note" in str(error) else form.quantity).errors.append(str(error))
         else:
-            audit.record("manager", action, target=product.sku, details=f"now {product.stock}")
+            audit.record("manager", action, target=product.sku, details=f"{details}now {product.stock}")
             db.session.commit()
             flash(text, "success")
             return redirect(url_for("stock.index"))

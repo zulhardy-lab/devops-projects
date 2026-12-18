@@ -6,6 +6,8 @@ from wtforms import BooleanField, DecimalField, IntegerField, SelectField, Strin
 from wtforms.fields import SelectChoice
 from wtforms.validators import InputRequired, Length, NumberRange, Optional, ValidationError
 
+from restock.models._types import WASTE_REASONS
+
 MAX_INT = 100000
 
 
@@ -30,13 +32,30 @@ class ProductForm(FlaskForm):
 
 class StockChangeForm(FlaskForm):
     product_id = SelectField("Product", coerce=int, validators=[InputRequired()])
-    kind = SelectField("Kind", choices=[SelectChoice("sale", "Sale (takes stock out)"), SelectChoice("adjustment", "Adjustment (up or down)")])
+    kind = SelectField("Kind", choices=[
+        SelectChoice("sale", "Sale (takes stock out)"),
+        SelectChoice("adjustment", "Adjustment (up or down)"),
+        SelectChoice("waste", "Waste (thrown away)"),
+    ])
+    # No Optional() here: it would skip validate_waste_reason when nothing is chosen.
+    waste_reason = SelectField("Waste reason", default="", choices=[
+        SelectChoice("", "Choose a reason"),
+        *(SelectChoice(value, label) for value, label in WASTE_REASONS.items()),
+    ])
     quantity = IntegerField("Quantity", validators=[InputRequired(), NumberRange(-MAX_INT, MAX_INT)])
     note = TextAreaField("Note (needed for an adjustment)", filters=[_strip], validators=[Optional(), Length(max=200)])
 
     def validate_quantity(self, field):
         if self.kind.data == "sale" and field.data is not None and field.data < 1:
             raise ValidationError("A sale must be at least 1.")
+        if self.kind.data == "waste" and field.data is not None and field.data < 1:
+            raise ValidationError("Waste must be at least 1.")
+
+    def validate_waste_reason(self, field):
+        if self.kind.data == "waste" and not field.data:
+            raise ValidationError("Choose a reason for the waste.")
+        if self.kind.data != "waste" and field.data:
+            raise ValidationError("A reason is only for waste. Set Kind to Waste, or clear the reason.")
 
 
 class ImportForm(FlaskForm):
