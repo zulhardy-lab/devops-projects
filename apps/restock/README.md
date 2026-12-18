@@ -1,6 +1,7 @@
-# Restock
+# Restock (RestockR)
 
-Automatic stock replenishment for a café. A background check finds products that are running low and drafts one
+Automatic stock replenishment for a café. On screen it is called **RestockR**; the folder, image, namespaces,
+hostname and CLI stay `restock`. A background check finds products that are running low and drafts one
 purchase order per supplier. The manager reviews each draft, approves it, and the app emails it to the supplier.
 When the goods arrive, one click puts the stock back. Every step is written to an audit log.
 
@@ -9,6 +10,7 @@ DevOps behind it (a pipeline with a PRD approval, and a database that survives a
 Built with Flask, PostgreSQL (CloudNativePG), Mailpit and Bootstrap 5.
 
 Design: [docs/superpowers/specs/2026-12-12-restock-design.md](../../docs/superpowers/specs/2026-12-12-restock-design.md).
+Look and in-app guide: [docs/superpowers/specs/2026-12-18-restock-redesign-design.md](../../docs/superpowers/specs/2026-12-18-restock-redesign-design.md).
 
 **Status:** deploys are switched on (see [Turning it on](#turning-it-on)): merging to `main` deploys UAT, then PRD
 after approval. The [UAT acceptance steps](#uat-acceptance-steps) have not been run yet.
@@ -76,11 +78,13 @@ Decisions worth knowing:
 ## The pages
 
 All pages need the manager login, except `/login`, `/healthz`, `/readyz` and static files. Anything else
-redirects to the login page.
+redirects to the login page. Signed in, every page has a sidebar (the Orders link shows how many drafts wait) and a
+**?** button that opens the guide. All styling is in `static/css/app.css`: the Content-Security-Policy blocks inline
+styles and scripts, and a test fails if a template uses one.
 
 | Page | What it does |
 |---|---|
-| **Stock** (`/`) | Every product with stock, reorder point, days left, supplier and status OK / Low / Ordered. Inactive products are listed last, greyed out with an Inactive badge and an Edit link; they are never Low. A banner shows orders waiting for approval. Buttons: **Run check now**, **Simulate a day of sales** |
+| **Stock** (`/`) | Four tiles (active products, low stock, waiting approval with the S$ total, on the way), a banner naming each draft's supplier and total, filter buttons All / Low / Ordered / OK (`?show=low`), and every product with stock, reorder point, days left (with a bar), supplier and status. Sorted by days left, soonest first; inactive products last, greyed out with an Inactive label and an Edit link; they are never Low. Buttons: **Run check now**, **Simulate a day of sales**, **Record stock change**, **Import stock count** |
 | **Product** (`/products/new`, `/products/<id>/edit`) | All product fields. Stock is read-only when editing |
 | **Record stock change** (`/stock/change`) | A sale (-n) or an adjustment (+/-n with a note) |
 | **Import stock count** (`/stock/import`) | Upload a CSV `sku,stock` (header required, up to 1 MB and 1000 rows). Every row is checked first; one bad row or unknown SKU rejects the whole file and lists the problems. An Excel CSV (BOM, `\r\n`) works |
@@ -88,7 +92,8 @@ redirects to the login page.
 | **Orders** (`/orders`) | Tabs: Waiting approval, Sent (with Send failed), Received, Rejected |
 | **Order** (`/orders/<id>`) | Lines with quantity and cost. Draft: edit quantities (0 removes a line), **Approve and send**, **Reject** with a reason. Sent: the email as sent, **Mark received**. Send failed: the error and **Retry** |
 | **Audit log** (`/audit`) | The latest 200 entries, newest first |
-| **Demo** (`/demo`) | **Reset demo data** (needs a confirm box). It keeps the audit log and adds a `demo.reset` entry |
+| **Demo tools** (`/demo`) | **Reset demo data** (needs a confirm box). It keeps the audit log and adds a `demo.reset` entry |
+| **How to use RestockR** (`/help`) | The guide: the ordering cycle, a two-minute walkthrough, the words, the order statuses, everyday tasks, common questions |
 | `/healthz`, `/readyz` | Alive without the database; ready only when `SELECT 1` works |
 
 The demo shop is a café with 30 products (coffee beans, tea, milk, syrups, bread, pastries, cups, lids, packaging) and
@@ -173,7 +178,7 @@ session lasts 8 hours; a form posted after it expired goes to the login page wit
 
 ## The 2-minute demo
 
-Open the app and log in as `manager`.
+Open the app and log in as `manager`. The same walkthrough is in the app: **How to use RestockR** in the sidebar.
 
 1. **Stock** (`/`): the shop, with a few products near their reorder point. Point at the days-left column.
 2. Press **Simulate a day of sales**. A few more products turn Low.
