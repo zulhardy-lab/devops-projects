@@ -30,6 +30,9 @@
 
 ### Fixed
 
+- `restock` answered a sale of 0 or less with a server error. **Why:** the form's check raised `ValueError`, which WTForms 3 does
+  not turn into a message. **Behavior:** the form says "A sale must be at least 1.". **Constraints:** none.
+
 - `restock` test `test_app_uses_stored_key_without_env` hung forever on PostgreSQL. **Why:** it called `db.drop_all()` while its own
   session still held a lock on `app_settings`; SQLite takes no such lock, so CI never saw it. **Behavior:** the test releases the
   session first; the full unit suite passes on PostgreSQL 17.6 (195 passed, 0 skipped). **Constraints:** test only; the app is
