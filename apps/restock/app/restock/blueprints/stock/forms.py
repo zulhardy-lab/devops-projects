@@ -4,7 +4,7 @@ from flask_wtf import FlaskForm
 from flask_wtf.file import FileField, FileRequired
 from wtforms import BooleanField, DecimalField, IntegerField, SelectField, StringField, TextAreaField
 from wtforms.fields import SelectChoice
-from wtforms.validators import InputRequired, Length, NumberRange, Optional
+from wtforms.validators import InputRequired, Length, NumberRange, Optional, ValidationError
 
 MAX_INT = 100000
 
@@ -36,7 +36,7 @@ class StockChangeForm(FlaskForm):
 
     def validate_quantity(self, field):
         if self.kind.data == "sale" and field.data is not None and field.data < 1:
-            raise ValueError("A sale must be at least 1.")
+            raise ValidationError("A sale must be at least 1.")
 
 
 class ImportForm(FlaskForm):
