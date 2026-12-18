@@ -21,6 +21,11 @@
 
 ### Fixed
 
+- `restock` test `test_app_uses_stored_key_without_env` hung forever on PostgreSQL. **Why:** it called `db.drop_all()` while its own
+  session still held a lock on `app_settings`; SQLite takes no such lock, so CI never saw it. **Behavior:** the test releases the
+  session first; the full unit suite passes on PostgreSQL 17.6 (195 passed, 0 skipped). **Constraints:** test only; the app is
+  unchanged.
+
 - `linux-quiz` requests could get 502 during an update, failing the UAT smoke test. **Why:** the old pod stopped accepting before
   Traefik stopped sending to it. **Behavior:** the old pod waits 10 s before shutting down (`preStop`). **Constraints:** none.
 
