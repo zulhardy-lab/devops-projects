@@ -1,5 +1,7 @@
+from decimal import Decimal
+
 from flask import flash, redirect, render_template, request, url_for
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from wtforms.fields import SelectChoice
 
@@ -12,6 +14,7 @@ from restock.services.app_settings import get_setting
 from restock.services.checker import LAST_CHECK_AT, LAST_CHECK_SUMMARY
 from restock.services.stock import (
     MAX_CSV_BYTES,
+    STOCK_FILTERS,
     CsvImportError,
     StockError,
     adjust,
@@ -19,28 +22,48 @@ from restock.services.stock import (
     days_left,
     import_stock_csv,
     lock_products,
+    count_by_status,
+    filter_stock_rows,
     open_product_ids,
     product_status,
     record_sale,
+    sort_stock_rows,
 )
 
 
 @bp.get("/")
 def index():
     # Inactive products come last, greyed out, so they can still be found and switched back on.
-    products = db.session.scalars(select(Product).order_by(Product.active.desc(), Product.name)).all()
+    products = db.session.scalars(select(Product)).all()
     on_order = open_product_ids()
     rows = [
         (p, product_status(p, p.id in on_order), days_left(p)) if p.active else (p, "inactive", None)
         for p in products
     ]
-    waiting = db.session.scalar(
-        select(func.count()).select_from(PurchaseOrder).where(PurchaseOrder.status == "draft")
-    )
+    show = request.args.get("show")
+    show = show if show in STOCK_FILTERS else "all"
+    open_orders = db.session.scalars(
+        select(PurchaseOrder).where(PurchaseOrder.status.in_(("draft", "sent"))).order_by(PurchaseOrder.id)
+    ).all()
+    drafts = [po for po in open_orders if po.status == "draft"]
+    active = [p for p in products if p.active]
+    counts = count_by_status(rows)
+    tiles = {
+        "active": len(active),
+        "suppliers": len({p.supplier_id for p in active}),
+        "low": counts["low"],
+        "waiting": len(drafts),
+        "waiting_total": sum((po.total for po in drafts), Decimal("0")),
+        "on_the_way": sum(1 for po in open_orders if po.status == "sent"),
+    }
     return render_template(
         "stock/index.html",
-        rows=rows,
-        waiting=waiting,
+        rows=sort_stock_rows(filter_stock_rows(rows, show)),
+        show=show,
+        counts=counts,
+        tiles=tiles,
+        drafts=drafts,
+        waiting=len(drafts),
         last_check_at=get_setting(LAST_CHECK_AT),
         last_check_summary=get_setting(LAST_CHECK_SUMMARY),
     )
