@@ -42,6 +42,7 @@ def create_app(config_name: str | None = None) -> Flask:
 
     from restock import cli, filters, models, security  # noqa: F401  (models register their tables on db.metadata)
     from restock.blueprints.health import bp as health_bp
+    from restock.blueprints.help import bp as help_bp
 
     from restock.blueprints.auth import bp as auth_bp
     from restock.services.stock import MAX_CSV_BYTES
@@ -59,6 +60,7 @@ def create_app(config_name: str | None = None) -> Flask:
     app.register_blueprint(orders_bp)
     app.register_blueprint(audit_bp)
     app.register_blueprint(demo_bp)
+    app.register_blueprint(help_bp)
     filters.register(app)
     cli.register(app)
     app.before_request(_require_login)
